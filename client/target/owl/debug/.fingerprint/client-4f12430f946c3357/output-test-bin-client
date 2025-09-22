@@ -1,0 +1,26 @@
+2025-09-22T10:11:12.240Z INFO  [rustowlc::core] start borrowck of DefId(0:10 ~ client[4d0d]::main)
+2025-09-22T10:11:12.241Z INFO  [rustowlc::core] start borrowck of DefId(0:11 ~ client[4d0d]::main::{closure#0})
+2025-09-22T10:11:12.246Z INFO  [rustowlc::core] start borrowck of DefId(0:12 ~ client[4d0d]::main::{closure#0}::{closure#0})
+2025-09-22T10:11:12.278Z INFO  [rustowlc::core::analyze] facts of DefId(0:12 ~ client[4d0d]::main::{closure#0}::{closure#0}) prepared; start analyze of DefId(0:12 ~ client[4d0d]::main::{closure#0}::{closure#0})
+2025-09-22T10:11:12.279Z INFO  [rustowlc::core] borrow checked: 1 / 4
+2025-09-22T10:11:12.279Z INFO  [rustowlc::core::analyze] start re-computing borrow check with dump: true
+{"$message_type":"diagnostic","message":"variable does not need to be mutable","code":{"code":"unused_mut","explanation":null},"level":"warning","spans":[{"file_name":"src/main.rs","byte_start":338,"byte_end":347,"line_start":11,"line_end":11,"column_start":10,"column_end":19,"is_primary":true,"text":[{"text":"    let (mut write, mut read) = ws_stream.split();","highlight_start":10,"highlight_end":19}],"label":null,"suggested_replacement":null,"suggestion_applicability":null,"expansion":null}],"children":[{"message":"`#[warn(unused_mut)]` on by default","code":null,"level":"note","spans":[],"children":[],"rendered":null},{"message":"remove this `mut`","code":null,"level":"help","spans":[{"file_name":"src/main.rs","byte_start":338,"byte_end":342,"line_start":11,"line_end":11,"column_start":10,"column_end":14,"is_primary":true,"text":[{"text":"    let (mut write, mut read) = ws_stream.split();","highlight_start":10,"highlight_end":14}],"label":null,"suggested_replacement":"","suggestion_applicability":"MachineApplicable","expansion":null}],"children":[],"rendered":null}],"rendered":"\u001b[0m\u001b[1m\u001b[33mwarning\u001b[0m\u001b[0m\u001b[1m: variable does not need to be mutable\u001b[0m\n\u001b[0m  \u001b[0m\u001b[0m\u001b[1m\u001b[38;5;12m--> \u001b[0m\u001b[0msrc/main.rs:11:10\u001b[0m\n\u001b[0m   \u001b[0m\u001b[0m\u001b[1m\u001b[38;5;12m|\u001b[0m\n\u001b[0m\u001b[1m\u001b[38;5;12m11\u001b[0m\u001b[0m \u001b[0m\u001b[0m\u001b[1m\u001b[38;5;12m|\u001b[0m\u001b[0m \u001b[0m\u001b[0m    let (mut write, mut read) = ws_stream.split();\u001b[0m\n\u001b[0m   \u001b[0m\u001b[0m\u001b[1m\u001b[38;5;12m|\u001b[0m\u001b[0m          \u001b[0m\u001b[0m\u001b[1m\u001b[38;5;12m----\u001b[0m\u001b[0m\u001b[1m\u001b[33m^^^^^\u001b[0m\n\u001b[0m   \u001b[0m\u001b[0m\u001b[1m\u001b[38;5;12m|\u001b[0m\u001b[0m          \u001b[0m\u001b[0m\u001b[1m\u001b[38;5;12m|\u001b[0m\n\u001b[0m   \u001b[0m\u001b[0m\u001b[1m\u001b[38;5;12m|\u001b[0m\u001b[0m          \u001b[0m\u001b[0m\u001b[1m\u001b[38;5;12mhelp: remove this `mut`\u001b[0m\n\u001b[0m   \u001b[0m\u001b[0m\u001b[1m\u001b[38;5;12m|\u001b[0m\n\u001b[0m   \u001b[0m\u001b[0m\u001b[1m\u001b[38;5;12m= \u001b[0m\u001b[0m\u001b[1mnote\u001b[0m\u001b[0m: `#[warn(unused_mut)]` on by default\u001b[0m\n\n"}
+2025-09-22T10:11:12.307Z INFO  [rustowlc::core::analyze] facts of DefId(0:11 ~ client[4d0d]::main::{closure#0}) prepared; start analyze of DefId(0:11 ~ client[4d0d]::main::{closure#0})
+2025-09-22T10:11:12.307Z INFO  [rustowlc::core::analyze] borrow check finished
+2025-09-22T10:11:12.307Z INFO  [rustowlc::core] borrow checked: 2 / 4
+2025-09-22T10:11:12.307Z INFO  [rustowlc::core::analyze] start re-computing borrow check with dump: true
+2025-09-22T10:11:12.310Z INFO  [rustowlc::core::analyze] facts of DefId(0:10 ~ client[4d0d]::main) prepared; start analyze of DefId(0:10 ~ client[4d0d]::main)
+2025-09-22T10:11:12.310Z INFO  [rustowlc::core] borrow checked: 3 / 4
+2025-09-22T10:11:12.310Z INFO  [rustowlc::core::analyze] start re-computing borrow check with dump: true
+2025-09-22T10:11:12.311Z INFO  [rustowlc::core] start borrowck of DefId(0:13 ~ client[4d0d]::main#1)
+2025-09-22T10:11:12.311Z INFO  [rustowlc::core::analyze] borrow check finished
+2025-09-22T10:11:12.313Z INFO  [rustowlc::core::analyze] facts of DefId(0:13 ~ client[4d0d]::main#1) prepared; start analyze of DefId(0:13 ~ client[4d0d]::main#1)
+2025-09-22T10:11:12.313Z INFO  [rustowlc::core] borrow checked: 4 / 4
+2025-09-22T10:11:12.313Z INFO  [rustowlc::core::analyze] start re-computing borrow check with dump: true
+2025-09-22T10:11:12.313Z INFO  [rustowlc::core::analyze] borrow check finished
+2025-09-22T10:11:12.344Z INFO  [rustowlc::core] analyzed one item of /Users/simonecolumbaro/Git-Repos/ruggine/G46/client/src/main.rs
+2025-09-22T10:11:12.345Z INFO  [rustowlc::core] analyzed one item of /Users/simonecolumbaro/Git-Repos/ruggine/G46/client/src/main.rs
+2025-09-22T10:11:12.345Z INFO  [rustowlc::core] analyzed one item of /Users/simonecolumbaro/Git-Repos/ruggine/G46/client/src/main.rs
+2025-09-22T10:11:12.353Z INFO  [rustowlc::core::analyze] borrow check finished
+2025-09-22T10:11:12.370Z INFO  [rustowlc::core] analyzed one item of /Users/simonecolumbaro/Git-Repos/ruggine/G46/client/src/main.rs
+{"$message_type":"diagnostic","message":"1 warning emitted","code":null,"level":"warning","spans":[],"children":[],"rendered":"\u001b[0m\u001b[1m\u001b[33mwarning\u001b[0m\u001b[0m\u001b[1m: 1 warning emitted\u001b[0m\n\n"}
