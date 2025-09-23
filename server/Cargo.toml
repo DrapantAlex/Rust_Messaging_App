@@ -9,3 +9,4 @@ tokio-tungstenite = "0.21"
 tungstenite = "0.21"   # viene spesso tirato dentro, ma lo puoi aggiungere se vuoi usare tipi/feature dirette
 futures-util = "0.3"
 url = "2"
+uuid = { version = "1", features = ["v4", "macro-diagnostics"] }
