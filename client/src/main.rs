@@ -7,6 +7,9 @@ use uuid::Uuid; // libreria per generare id
 #[tokio::main]
 async fn main() {
     let url = url::Url::parse("ws://127.0.0.1:9001").unwrap();
+    
+    /*connect_async(url) -> Il client apre un socket TCP verso la porta indicata e avvia il protocollo WebSocket. Se l'handshake ha successo
+                            gli viene restituito un WebSocketStream che gli consente di comunicare con il server*/ 
     let (ws_stream, _) = connect_async(url).await.expect("Connessione fallita");
     println!("Connesso al server");
 
