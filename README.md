@@ -1,5 +1,5 @@
 #G46
-idea generale delle 
+roadmap
 1) avvio server (tokio-tungstenite)
    1.1) scrivere server 
    1.2) scrivere client
