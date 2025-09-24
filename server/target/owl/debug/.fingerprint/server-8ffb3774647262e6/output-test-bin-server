@@ -1,0 +1,57 @@
+2025-09-23T10:42:58.163Z INFO  [rustowlc::core] start borrowck of DefId(0:30 ~ server[22ec]::main::{closure#0}::{closure#0}::BRANCHES)
+2025-09-23T10:42:58.185Z INFO  [rustowlc::core::analyze] facts of DefId(0:30 ~ server[22ec]::main::{closure#0}::{closure#0}::BRANCHES) prepared; start analyze of DefId(0:30 ~ server[22ec]::main::{closure#0}::{closure#0}::BRANCHES)
+2025-09-23T10:42:58.186Z INFO  [rustowlc::core::analyze] start re-computing borrow check with dump: true
+2025-09-23T10:42:58.186Z INFO  [rustowlc::core] borrow checked: 1 / 9
+2025-09-23T10:42:58.187Z INFO  [rustowlc::core::analyze] borrow check finished
+2025-09-23T10:42:58.268Z INFO  [rustowlc::core] start borrowck of DefId(0:18 ~ server[22ec]::main)
+2025-09-23T10:42:58.268Z INFO  [rustowlc::core] start borrowck of DefId(0:19 ~ server[22ec]::main::{closure#0})
+2025-09-23T10:42:58.273Z INFO  [rustowlc::core] start borrowck of DefId(0:20 ~ server[22ec]::main::{closure#0}::{closure#0})
+2025-09-23T10:42:58.274Z INFO  [rustowlc::core] start borrowck of DefId(0:21 ~ server[22ec]::main::{closure#0}::{closure#0}::{closure#0})
+2025-09-23T10:42:58.285Z INFO  [rustowlc::core::analyze] facts of DefId(0:21 ~ server[22ec]::main::{closure#0}::{closure#0}::{closure#0}) prepared; start analyze of DefId(0:21 ~ server[22ec]::main::{closure#0}::{closure#0}::{closure#0})
+2025-09-23T10:42:58.286Z INFO  [rustowlc::core] borrow checked: 2 / 9
+2025-09-23T10:42:58.286Z INFO  [rustowlc::core::analyze] start re-computing borrow check with dump: true
+2025-09-23T10:42:58.286Z INFO  [rustowlc::core] start borrowck of DefId(0:22 ~ server[22ec]::main::{closure#0}::{closure#0}::{closure#1})
+2025-09-23T10:42:58.287Z INFO  [rustowlc::core] start borrowck of DefId(0:23 ~ server[22ec]::main::{closure#0}::{closure#0}::{closure#1}::{closure#0})
+2025-09-23T10:42:58.288Z INFO  [rustowlc::core::analyze] facts of DefId(0:23 ~ server[22ec]::main::{closure#0}::{closure#0}::{closure#1}::{closure#0}) prepared; start analyze of DefId(0:23 ~ server[22ec]::main::{closure#0}::{closure#0}::{closure#1}::{closure#0})
+2025-09-23T10:42:58.288Z INFO  [rustowlc::core] borrow checked: 3 / 9
+2025-09-23T10:42:58.288Z INFO  [rustowlc::core::analyze] start re-computing borrow check with dump: true
+2025-09-23T10:42:58.290Z INFO  [rustowlc::core::analyze] borrow check finished
+2025-09-23T10:42:58.305Z INFO  [rustowlc::core::analyze] borrow check finished
+2025-09-23T10:42:58.314Z INFO  [rustowlc::core::analyze] facts of DefId(0:22 ~ server[22ec]::main::{closure#0}::{closure#0}::{closure#1}) prepared; start analyze of DefId(0:22 ~ server[22ec]::main::{closure#0}::{closure#0}::{closure#1})
+2025-09-23T10:42:58.317Z INFO  [rustowlc::core] borrow checked: 4 / 9
+2025-09-23T10:42:58.317Z INFO  [rustowlc::core::analyze] start re-computing borrow check with dump: true
+2025-09-23T10:42:58.317Z INFO  [rustowlc::core] start borrowck of DefId(0:31 ~ server[22ec]::main::{closure#0}::{closure#0}::{closure#2})
+2025-09-23T10:42:58.341Z INFO  [rustowlc::core::analyze] facts of DefId(0:31 ~ server[22ec]::main::{closure#0}::{closure#0}::{closure#2}) prepared; start analyze of DefId(0:31 ~ server[22ec]::main::{closure#0}::{closure#0}::{closure#2})
+2025-09-23T10:42:58.359Z INFO  [rustowlc::core::analyze] borrow check finished
+2025-09-23T10:42:58.372Z INFO  [rustowlc::core] borrow checked: 5 / 9
+2025-09-23T10:42:58.372Z INFO  [rustowlc::core::analyze] start re-computing borrow check with dump: true
+2025-09-23T10:42:58.427Z INFO  [rustowlc::core::analyze] borrow check finished
+{"$message_type":"diagnostic","message":"variable does not need to be mutable","code":{"code":"unused_mut","explanation":null},"level":"warning","spans":[{"file_name":"src/main.rs","byte_start":1261,"byte_end":1272,"line_start":36,"line_end":36,"column_start":32,"column_end":43,"is_primary":true,"text":[{"text":"            let (mut ws_write, mut ws_read) = ws_stream.split();","highlight_start":32,"highlight_end":43}],"label":null,"suggested_replacement":null,"suggestion_applicability":null,"expansion":null}],"children":[{"message":"`#[warn(unused_mut)]` on by default","code":null,"level":"note","spans":[],"children":[],"rendered":null},{"message":"remove this `mut`","code":null,"level":"help","spans":[{"file_name":"src/main.rs","byte_start":1261,"byte_end":1265,"line_start":36,"line_end":36,"column_start":32,"column_end":36,"is_primary":true,"text":[{"text":"            let (mut ws_write, mut ws_read) = ws_stream.split();","highlight_start":32,"highlight_end":36}],"label":null,"suggested_replacement":"","suggestion_applicability":"MachineApplicable","expansion":null}],"children":[],"rendered":null}],"rendered":"\u001b[0m\u001b[1m\u001b[33mwarning\u001b[0m\u001b[0m\u001b[1m: variable does not need to be mutable\u001b[0m\n\u001b[0m  \u001b[0m\u001b[0m\u001b[1m\u001b[38;5;12m--> \u001b[0m\u001b[0msrc/main.rs:36:32\u001b[0m\n\u001b[0m   \u001b[0m\u001b[0m\u001b[1m\u001b[38;5;12m|\u001b[0m\n\u001b[0m\u001b[1m\u001b[38;5;12m36\u001b[0m\u001b[0m \u001b[0m\u001b[0m\u001b[1m\u001b[38;5;12m|\u001b[0m\u001b[0m \u001b[0m\u001b[0m            let (mut ws_write, mut ws_read) = ws_stream.split();\u001b[0m\n\u001b[0m   \u001b[0m\u001b[0m\u001b[1m\u001b[38;5;12m|\u001b[0m\u001b[0m                                \u001b[0m\u001b[0m\u001b[1m\u001b[38;5;12m----\u001b[0m\u001b[0m\u001b[1m\u001b[33m^^^^^^^\u001b[0m\n\u001b[0m   \u001b[0m\u001b[0m\u001b[1m\u001b[38;5;12m|\u001b[0m\u001b[0m                                \u001b[0m\u001b[0m\u001b[1m\u001b[38;5;12m|\u001b[0m\n\u001b[0m   \u001b[0m\u001b[0m\u001b[1m\u001b[38;5;12m|\u001b[0m\u001b[0m                                \u001b[0m\u001b[0m\u001b[1m\u001b[38;5;12mhelp: remove this `mut`\u001b[0m\n\u001b[0m   \u001b[0m\u001b[0m\u001b[1m\u001b[38;5;12m|\u001b[0m\n\u001b[0m   \u001b[0m\u001b[0m\u001b[1m\u001b[38;5;12m= \u001b[0m\u001b[0m\u001b[1mnote\u001b[0m\u001b[0m: `#[warn(unused_mut)]` on by default\u001b[0m\n\n"}
+{"$message_type":"diagnostic","message":"variable does not need to be mutable","code":{"code":"unused_mut","explanation":null},"level":"warning","spans":[{"file_name":"src/main.rs","byte_start":1537,"byte_end":1543,"line_start":44,"line_end":44,"column_start":22,"column_end":28,"is_primary":true,"text":[{"text":"            let (tx, mut rx): (Tx, Rx) = mpsc::unbounded_channel();","highlight_start":22,"highlight_end":28}],"label":null,"suggested_replacement":null,"suggestion_applicability":null,"expansion":null}],"children":[{"message":"remove this `mut`","code":null,"level":"help","spans":[{"file_name":"src/main.rs","byte_start":1537,"byte_end":1541,"line_start":44,"line_end":44,"column_start":22,"column_end":26,"is_primary":true,"text":[{"text":"            let (tx, mut rx): (Tx, Rx) = mpsc::unbounded_channel();","highlight_start":22,"highlight_end":26}],"label":null,"suggested_replacement":"","suggestion_applicability":"MachineApplicable","expansion":null}],"children":[],"rendered":null}],"rendered":"\u001b[0m\u001b[1m\u001b[33mwarning\u001b[0m\u001b[0m\u001b[1m: variable does not need to be mutable\u001b[0m\n\u001b[0m  \u001b[0m\u001b[0m\u001b[1m\u001b[38;5;12m--> \u001b[0m\u001b[0msrc/main.rs:44:22\u001b[0m\n\u001b[0m   \u001b[0m\u001b[0m\u001b[1m\u001b[38;5;12m|\u001b[0m\n\u001b[0m\u001b[1m\u001b[38;5;12m44\u001b[0m\u001b[0m \u001b[0m\u001b[0m\u001b[1m\u001b[38;5;12m|\u001b[0m\u001b[0m \u001b[0m\u001b[0m            let (tx, mut rx): (Tx, Rx) = mpsc::unbounded_channel();\u001b[0m\n\u001b[0m   \u001b[0m\u001b[0m\u001b[1m\u001b[38;5;12m|\u001b[0m\u001b[0m                      \u001b[0m\u001b[0m\u001b[1m\u001b[38;5;12m----\u001b[0m\u001b[0m\u001b[1m\u001b[33m^^\u001b[0m\n\u001b[0m   \u001b[0m\u001b[0m\u001b[1m\u001b[38;5;12m|\u001b[0m\u001b[0m                      \u001b[0m\u001b[0m\u001b[1m\u001b[38;5;12m|\u001b[0m\n\u001b[0m   \u001b[0m\u001b[0m\u001b[1m\u001b[38;5;12m|\u001b[0m\u001b[0m                      \u001b[0m\u001b[0m\u001b[1m\u001b[38;5;12mhelp: remove this `mut`\u001b[0m\n\n"}
+2025-09-23T10:42:58.468Z INFO  [rustowlc::core::analyze] facts of DefId(0:20 ~ server[22ec]::main::{closure#0}::{closure#0}) prepared; start analyze of DefId(0:20 ~ server[22ec]::main::{closure#0}::{closure#0})
+2025-09-23T10:42:58.473Z INFO  [rustowlc::core] borrow checked: 6 / 9
+2025-09-23T10:42:58.473Z INFO  [rustowlc::core::analyze] start re-computing borrow check with dump: true
+2025-09-23T10:42:58.488Z INFO  [rustowlc::core::analyze] facts of DefId(0:19 ~ server[22ec]::main::{closure#0}) prepared; start analyze of DefId(0:19 ~ server[22ec]::main::{closure#0})
+2025-09-23T10:42:58.489Z INFO  [rustowlc::core] borrow checked: 7 / 9
+2025-09-23T10:42:58.489Z INFO  [rustowlc::core::analyze] start re-computing borrow check with dump: true
+2025-09-23T10:42:58.490Z INFO  [rustowlc::core::analyze] facts of DefId(0:18 ~ server[22ec]::main) prepared; start analyze of DefId(0:18 ~ server[22ec]::main)
+2025-09-23T10:42:58.490Z INFO  [rustowlc::core] borrow checked: 8 / 9
+2025-09-23T10:42:58.490Z INFO  [rustowlc::core::analyze] start re-computing borrow check with dump: true
+2025-09-23T10:42:58.491Z INFO  [rustowlc::core] start borrowck of DefId(0:44 ~ server[22ec]::main#1)
+2025-09-23T10:42:58.491Z INFO  [rustowlc::core::analyze] borrow check finished
+2025-09-23T10:42:58.492Z INFO  [rustowlc::core::analyze] facts of DefId(0:44 ~ server[22ec]::main#1) prepared; start analyze of DefId(0:44 ~ server[22ec]::main#1)
+2025-09-23T10:42:58.492Z INFO  [rustowlc::core] borrow checked: 9 / 9
+2025-09-23T10:42:58.492Z INFO  [rustowlc::core::analyze] start re-computing borrow check with dump: true
+2025-09-23T10:42:58.493Z INFO  [rustowlc::core::analyze] borrow check finished
+2025-09-23T10:42:58.493Z INFO  [rustowlc::core] analyzed one item of /Users/simonecolumbaro/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tokio-1.47.1/src/macros/select.rs
+2025-09-23T10:42:58.503Z INFO  [rustowlc::core] analyzed one item of /Users/simonecolumbaro/Git-Repos/ruggine/G46/server/src/main.rs
+2025-09-23T10:42:58.532Z INFO  [rustowlc::core::analyze] borrow check finished
+2025-09-23T10:42:58.543Z INFO  [rustowlc::core] analyzed one item of /Users/simonecolumbaro/Git-Repos/ruggine/G46/server/src/main.rs
+2025-09-23T10:42:58.630Z INFO  [rustowlc::core] analyzed one item of /Users/simonecolumbaro/Git-Repos/ruggine/G46/server/src/main.rs
+2025-09-23T10:42:58.666Z INFO  [rustowlc::core::analyze] borrow check finished
+2025-09-23T10:42:59.288Z INFO  [rustowlc::core] analyzed one item of /Users/simonecolumbaro/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tokio-1.47.1/src/macros/select.rs
+2025-09-23T10:42:59.292Z INFO  [rustowlc::core] analyzed one item of /Users/simonecolumbaro/Git-Repos/ruggine/G46/server/src/main.rs
+2025-09-23T10:42:59.292Z INFO  [rustowlc::core] analyzed one item of /Users/simonecolumbaro/Git-Repos/ruggine/G46/server/src/main.rs
+2025-09-23T10:42:59.322Z INFO  [rustowlc::core] analyzed one item of /Users/simonecolumbaro/Git-Repos/ruggine/G46/server/src/main.rs
+2025-09-23T10:42:59.496Z INFO  [rustowlc::core] analyzed one item of /Users/simonecolumbaro/Git-Repos/ruggine/G46/server/src/main.rs
+{"$message_type":"diagnostic","message":"2 warnings emitted","code":null,"level":"warning","spans":[],"children":[],"rendered":"\u001b[0m\u001b[1m\u001b[33mwarning\u001b[0m\u001b[0m\u001b[1m: 2 warnings emitted\u001b[0m\n\n"}
