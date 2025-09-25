@@ -1,7 +1,0 @@
-C:\Users\drapa\OneDrive\Desktop\Programmazione di sistema\Progetto_chat\G46\client\target\debug\deps\libpotential_utf-daf7be2bdf2a1274.rmeta: C:\Users\drapa\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\potential_utf-0.1.3\src\lib.rs C:\Users\drapa\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\potential_utf-0.1.3\src\uchar.rs C:\Users\drapa\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\potential_utf-0.1.3\src\ustr.rs
-
-C:\Users\drapa\OneDrive\Desktop\Programmazione di sistema\Progetto_chat\G46\client\target\debug\deps\potential_utf-daf7be2bdf2a1274.d: C:\Users\drapa\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\potential_utf-0.1.3\src\lib.rs C:\Users\drapa\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\potential_utf-0.1.3\src\uchar.rs C:\Users\drapa\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\potential_utf-0.1.3\src\ustr.rs
-
-C:\Users\drapa\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\potential_utf-0.1.3\src\lib.rs:
-C:\Users\drapa\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\potential_utf-0.1.3\src\uchar.rs:
-C:\Users\drapa\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\potential_utf-0.1.3\src\ustr.rs:
