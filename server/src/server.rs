@@ -1,0 +1,86 @@
+use std::collections::{HashMap, HashSet};
+use tokio::sync::mpsc;
+use uuid::Uuid;
+use protocol::{ClientToServer as C2S, ServerToClient as S2C};
+
+pub type ClientId = Uuid;
+pub type GroupId  = Uuid;
+pub type Tx = mpsc::UnboundedSender<String>;
+
+pub struct ServerState {
+    clients: HashMap<ClientId, Tx>, // client -> canale verso il suo write_task (per poter inviare il messaggio al client)
+    groups:  HashMap<GroupId, HashSet<ClientId>>, // gruppo -> membri
+}
+
+#[derive(Debug)]
+pub enum JoinError { GroupNotFound }
+
+impl ServerState {
+    pub fn new() -> Self { Self { clients: HashMap::new(), groups: HashMap::new() } }
+
+    pub fn clients_ref(&self) -> &HashMap<ClientId, Tx> {
+        &self.clients
+    }
+
+    pub fn groups_ref(&mut self) -> &HashMap<GroupId, HashSet<ClientId>> {
+        &self.groups
+    }
+
+    pub fn groups_ref_mut(&mut self) -> &mut HashMap<GroupId, HashSet<ClientId>> {
+        &mut self.groups
+    }
+
+    pub fn members_ref(&self, g: &GroupId) -> Option<&HashSet<ClientId>> {
+        self.groups.get(g)
+    }
+
+    pub fn add_client(&mut self, id: ClientId, tx: Tx) { self.clients.insert(id, tx); }
+
+    pub fn remove_client(&mut self, id: ClientId) {
+        self.clients.remove(&id);
+        for m in self.groups.values_mut() { m.remove(&id); }
+        self.groups.retain(|_, m| !m.is_empty());
+    }
+
+    pub fn join(&mut self, g: GroupId, id: ClientId) -> Result<bool, JoinError> {
+        match self.groups.get_mut(&g) {
+            Some(members) => Ok(members.insert(id)),
+            None => Err(JoinError::GroupNotFound),
+        }
+    }
+
+    pub fn leave(&mut self, g: GroupId, id: ClientId) {
+        if let Some(m) = self.groups.get_mut(&g) { m.remove(&id); }
+        self.groups.retain(|_, m| !m.is_empty());
+    }
+
+    pub fn dm(&mut self, from: ClientId, to: ClientId, text: String) {
+        if let Some(tx) = self.clients.get(&to) {
+            let payload = serde_json::to_string(&S2C::Dm { from, text }).unwrap();
+            let _ = tx.send(payload);
+        }
+    }
+
+    pub fn group_msg(&mut self, from: ClientId, g: GroupId, text: String) {
+        if let Some(members) = self.groups.get(&g).cloned() {
+            let payload = serde_json::to_string(&S2C::GroupMsg { from, group: g, text }).unwrap();
+            for cid in members {
+                if let Some(tx) = self.clients.get(&cid) {
+                    let _ = tx.send(payload.clone());
+                }
+            }
+        }
+    }
+
+    pub fn broadcast_all(&mut self, text: String) {
+        let payload = serde_json::to_string(&S2C::Sys { text }).unwrap();
+        self.clients.retain(|_, tx| tx.send(payload.clone()).is_ok());
+    }
+
+    pub fn send_err(&mut self, to: ClientId, text: impl Into<String>) {
+        if let Some(tx) = self.clients.get(&to) {
+            let payload = serde_json::to_string(&S2C::Err { text: text.into() }).unwrap();
+            let _ = tx.send(payload);
+        }
+    }
+}

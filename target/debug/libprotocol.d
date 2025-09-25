@@ -1,0 +1,1 @@
+C:\Users\drapa\OneDrive\Desktop\Programmazione\ di\ sistema\Progetto_chat\G46\target\debug\libprotocol.rlib: C:\Users\drapa\OneDrive\Desktop\Programmazione\ di\ sistema\Progetto_chat\G46\protocol\src\lib.rs

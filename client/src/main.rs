@@ -1,42 +1,72 @@
+// client/src/main.rs
+use futures_util::{SinkExt, StreamExt};
+use protocol::{ClientToServer as C2S, ServerToClient as S2C};
+use tokio::sync::mpsc;
 use tokio_tungstenite::{connect_async, tungstenite::Message};
-use futures_util::{StreamExt, SinkExt};
-use tokio::time::{sleep, Duration};
-use uuid::Uuid; // libreria per generare id 
-
 
 #[tokio::main]
-async fn main() {
-    let url = url::Url::parse("ws://127.0.0.1:9001").unwrap();
-    
-    /*connect_async(url) -> Il client apre un socket TCP verso la porta indicata e avvia il protocollo WebSocket. Se l'handshake ha successo
-                            gli viene restituito un WebSocketStream che gli consente di comunicare con il server*/ 
-    let (ws_stream, _) = connect_async(url).await.expect("Connessione fallita");
+async fn main() -> anyhow::Result<()> {
+    let (ws_stream, _resp) = connect_async("ws://127.0.0.1:9001").await?;
     println!("Connesso al server");
 
     let (mut write, mut read) = ws_stream.split();
 
-    let id_msg = read.next().await.expect("Nessun messaggio ricevuto").expect("Errore WebSocket");
+    // canale per inviare messaggi al writer
+    let (tx, mut rx) = mpsc::unbounded_channel::<C2S>();
 
-    let client_id = match id_msg {
-        Message::Text(txt) => Uuid::parse_str(&txt).expect("UUID non valido"),
-        _ => panic!("Formato messaggio inaspettato"),
+    let mut write_task = tokio::spawn(async move {
+        while let Some(msg) = rx.recv().await {
+            let txt = serde_json::to_string(&msg).unwrap();
+            if write.send(Message::Text(txt)).await.is_err() {
+                break;
+            }
+        }
+    });
+
+    let my_id = loop {
+        match read.next().await {
+            Some(Ok(Message::Text(txt))) => {
+                if let Ok(S2C::Welcome { id }) = serde_json::from_str(&txt) {
+                    println!("Connesso come {id}");
+                    break id;
+                } else {
+                    println!("<- {txt}");
+                }
+            }
+            Some(Ok(_)) => continue,
+            Some(Err(e)) => return Err(e.into()),
+            None => return Ok(()),
+        }
     };
 
-    println!("Id assegnato dal server: {}", client_id);
-
-    // Task invio messaggi periodici
-    /* tokio::spawn(async move {
-        let mut count = 0;
-        loop {
-            let msg = format!("Ciao dal client! #{}", count);
-            write.send(msg.into()).await.unwrap();
-            count += 1;
-            sleep(Duration::from_secs(3)).await;
+    let mut read_task = tokio::spawn(async move {
+        while let Some(msg) = read.next().await {
+            match msg {
+                Ok(Message::Text(txt)) => {
+                    match serde_json::from_str::<S2C>(&txt) {
+                        Ok(S2C::Dm { from, text }) =>
+                            println!("[DM da {from}]: {text}"),
+                        Ok(S2C::GroupMsg { from, group, text }) =>
+                            println!("[#{group} {from}]: {text}"),
+                        Ok(S2C::Sys { text }) =>
+                            println!("[SYS] {text}"),
+                        Ok(S2C::Err { text }) =>
+                            eprintln!("[ERR] {text}"),
+                        Ok(S2C::Welcome { .. }) => { /* già gestito sopra */ }
+                        Err(e) => println!("<< {txt} (non-JSON: {e})"),
+                    }
+                }
+                Ok(_) => {}
+                Err(e) => { eprintln!("Errore lettura: {e}"); break; }
+            }
         }
-    }); */
+    });
 
-    // Task ricezione messaggi
-    while let Some(msg) = read.next().await {
-        println!("Messaggio broadcast: {:?}", msg.unwrap());
+    tokio::select! {
+        _ = (&mut write_task) => {},
+        _ = (&mut read_task) => {},
     }
+
+    println!("Bye ({my_id})");
+    Ok(())
 }

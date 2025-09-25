@@ -1,16 +1,16 @@
 use futures_util::{SinkExt, StreamExt};
-use tungstenite::Message;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use tokio::net::TcpListener;
 use tokio::sync::Mutex;
 use tokio::sync::mpsc::{self, UnboundedSender};
-use tokio_tungstenite::accept_async;
-
+use tokio_tungstenite::{accept_async, tungstenite::Message};
 use uuid::Uuid; // libreria per generare id 
 // è necessario utilizzare una libreria ??? o si può semplicemente utilizzare un counter ?? U01,U02 etc ??
+use protocol::{ClientToServer as C2S, ServerToClient as S2C};
 
-type Tx = mpsc::UnboundedSender<String>;
+mod server;
+use server::{ServerState, ClientId, GroupId, Tx, JoinError};
 type Rx = mpsc::UnboundedReceiver<String>;
 
 #[tokio::main]
@@ -20,13 +20,12 @@ async fn main() {
     println!("Server WebSocket in ascolto su {}", addr);
 
     // clients hashMap: <Id,Sender>
-    let clients: Arc<Mutex<HashMap<Uuid, UnboundedSender<_>>>> =
-        Arc::new(Mutex::new(HashMap::new()));
+    let state: Arc<Mutex<ServerState>> = Arc::new(Mutex::new(ServerState::new()));
 
     /*listener.accept() -> il server si mette in ascolto passivamente sulla porta addr e attende una richiesta. Se la richiesta è accettata, 
                            gli viene restituito un TcpStream*/
     while let Ok((stream, _)) = listener.accept().await {
-        let peer_clients: Arc<Mutex<HashMap<Uuid, UnboundedSender<_>>>> = Arc::clone(&clients);
+        let state_accept = Arc::clone(&state);
 
         // CREAZIONE THREAD PER UNA NUOVA CONNESSIONE
         tokio::spawn(async move {
@@ -39,48 +38,137 @@ async fn main() {
             println!("Nuova connessione con {} ", id);
 
             let (mut ws_write, mut ws_read) = ws_stream.split();
-            
-            //Invio del nuovo ID al client
-            ws_write
-                .send(Message::Text(id.to_string()))
-                .await
-                .expect("Errore di invio ID");
 
             // Canale unbounded per inviare messaggi al client
             let (tx, mut rx): (Tx, Rx) = mpsc::unbounded_channel();
 
-            // Aggiungi client (id, trasmettitore canale) alla lista
-            peer_clients.lock().await.insert(id, tx);
+            // Registra il client
+            {
+                let mut st = state_accept.lock().await;
+                st.add_client(id, tx.clone());
+            }
 
-            // Task che invia i messaggi dal server al client una volta ricevuto il messaggio broadcast (ws_write(...))
+            // Invia Welcome { id } in JSON
+            let welcome = S2C::Welcome { id };
+            ws_write
+                .send(Message::Text(serde_json::to_string(&welcome).unwrap()))
+                .await
+                .expect("Errore invio Welcome");
+
+                        // TASK DI SCRITTURA (dal canale interno -> socket del client)
             let mut write_task = tokio::spawn(async move {
-                //Attesa lato server per la recezione del messaggio dal canale e invio al client
                 while let Some(msg) = rx.recv().await {
-                    if ws_write.send(msg.into()).await.is_err() {
+                    if ws_write.send(Message::Text(msg)).await.is_err() {
                         break;
                     }
                 }
             });
 
-            // Task che riceve i messaggi dal client (ws_read) e fa broadcast (client.send(...))
-            let peer_clients_read = Arc::clone(&peer_clients);
+            // TASK DI LETTURA (dalla socket -> routing verso destinatari)
+            let state_read = Arc::clone(&state_accept);
             let mut read_task = tokio::spawn(async move {
-                //Attende la recezione di un messaggio e se in formato testuale lo invia a tutti gli altri client
                 while let Some(msg) = ws_read.next().await {
-                    let msg = match msg {
+                    let txt = match msg {
                         Ok(m) if m.is_text() => m.into_text().unwrap(),
                         Ok(_) => continue,
                         Err(_) => break,
                     };
 
-                    println!("Messaggio ricevuto: {}", msg);
+                    // Parse JSON tipizzato
+                    let cmd = match serde_json::from_str::<C2S>(&txt) {
+                        Ok(c) => c,
+                        Err(e) => {
+                            let mut st = state_read.lock().await;
+                            st.send_err(id, format!("JSON non valido: {e}"));
+                            continue;
+                        }
+                    };
 
-                    // Broadcast a tutti i client
-                    let mut locked = peer_clients_read.lock().await;
-                    //Manda tramite i trasmettitori dei canali creati in precedenza e memorizzati nella mappa il messaggio (client -> tx)
-                    locked.retain(|_, client| client.send(msg.clone()).is_ok());
+                    match cmd {
+                        C2S::Broadcast { text } => {
+                            let payload = serde_json::to_string(&S2C::Sys { text }).unwrap();
+                            // raccogli i destinatari e rilascia il lock prima di inviare
+                            let targets = {
+                                let st = state_read.lock().await;
+                                st.clients_ref().values().cloned().collect::<Vec<_>>()
+                            };
+                            for tx in targets {
+                                let _ = tx.send(payload.clone());
+                            }
+                        }
+
+                        C2S::Dm { to, text } => {
+                            let payload = serde_json::to_string(&S2C::Dm { from: id, text }).unwrap();
+                            let maybe_tx = {
+                                let st = state_read.lock().await;
+                                st.clients_ref().get(&to).cloned()
+                            };
+                            if let Some(tx) = maybe_tx {
+                                let _ = tx.send(payload);
+                            } else {
+                                let mut st = state_read.lock().await;
+                                st.send_err(id, format!("Destinatario {to} non trovato"));
+                            }
+                        }
+
+                        C2S::Join { group } => {
+                            let mut st = state_read.lock().await;
+                            match st.groups_ref_mut().get_mut(&group) {
+                                Some(members) => {
+                                    members.insert(id);
+                                }
+                                None => st.send_err(id, format!("Gruppo {group} inesistente")),
+                            }
+                        }
+
+                        C2S::Leave { group } => {
+                            let mut st = state_read.lock().await;
+                            if let Some(members) = st.groups_ref_mut().get_mut(&group) {
+                                members.remove(&id);
+                            }
+                            st.groups_ref_mut().retain(|_, m| !m.is_empty());
+                        }
+
+                        C2S::GroupMsg { group, text } => {
+                            // Verifica esistenza e membership
+                            let (ok, members) = {
+                                let mut st = state_read.lock().await;
+                                match st.groups_ref().get(&group) {
+                                    Some(m) if m.contains(&id) => (true, m.clone()),
+                                    _ => (false, HashSet::new()),
+                                }
+                            };
+
+                            if !ok {
+                                let mut st = state_read.lock().await;
+                                st.send_err(id, "Gruppo inesistente o non sei membro");
+                                continue;
+                            }
+
+                            let payload = serde_json::to_string(
+                                &S2C::GroupMsg { from: id, group, text }
+                            ).unwrap();
+
+                            // Mappa membri -> Tx, poi invia
+                            let targets = {
+                                let st = state_read.lock().await;
+                                members.iter()
+                                    .filter_map(|cid| st.clients_ref().get(cid).cloned())
+                                    .collect::<Vec<_>>()
+                            };
+
+                            for tx in targets {
+                                let _ = tx.send(payload.clone());
+                            }
+                        }
+                    }
                 }
+
+                // cleanup alla chiusura della connessione
+                let mut st = state_read.lock().await;
+                st.remove_client(id);
             });
+
 
             // Se uno dei due task termina, ferma anche l’altro
             tokio::select! {
