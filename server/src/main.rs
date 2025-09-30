@@ -55,7 +55,8 @@ async fn main() {
                 .await
                 .expect("Errore invio Welcome");
 
-                        // TASK DI SCRITTURA (dal canale interno -> socket del client)
+                        // TASK DI SCRITTURA (dal canale interno -> socket del client (S2C)):
+                        /*Se il canale relativo al client specifico riceve un messaggio lo inoltra al socket del client. */
             let mut write_task = tokio::spawn(async move {
                 while let Some(msg) = rx.recv().await {
                     if ws_write.send(Message::Text(msg)).await.is_err() {
@@ -64,7 +65,8 @@ async fn main() {
                 }
             });
 
-            // TASK DI LETTURA (dalla socket -> routing verso destinatari)
+            // TASK DI LETTURA (dalla socket -> routing verso destinatari (C2S -> Arriva dal client e fa il routing verso i destinatari)):
+            // Attende un messaggio proveniente dal socket del client specifico e lo inoltra al canale relativo al destinatario memorizzato nell'HashMap
             let state_read = Arc::clone(&state_accept);
             let mut read_task = tokio::spawn(async move {
                 while let Some(msg) = ws_read.next().await {
