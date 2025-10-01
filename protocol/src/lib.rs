@@ -17,6 +17,7 @@ pub enum ServerToClient {
     Welcome { id: Uuid },
     Dm { from: Uuid, text: String },
     GroupMsg { from: Uuid, group: Uuid, text: String },
+    UpdateLstClient { list: Vec<Uuid>},
     Sys { text: String },
     Err { text: String },
 }

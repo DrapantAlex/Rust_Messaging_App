@@ -6,7 +6,6 @@ use tokio::sync::Mutex;
 use tokio::sync::mpsc::{self, UnboundedSender};
 use tokio_tungstenite::{accept_async, tungstenite::Message};
 use uuid::Uuid; // libreria per generare id 
-// è necessario utilizzare una libreria ??? o si può semplicemente utilizzare un counter ?? U01,U02 etc ??
 use protocol::{ClientToServer as C2S, ServerToClient as S2C};
 
 mod server;
@@ -55,8 +54,15 @@ async fn main() {
                 .await
                 .expect("Errore invio Welcome");
 
-                        // TASK DI SCRITTURA (dal canale interno -> socket del client (S2C)):
-                        /*Se il canale relativo al client specifico riceve un messaggio lo inoltra al socket del client. */
+            // Invio broadcast la nuova lista a tutti i client, visto che se ne è aggiunto uno nuovo
+            let state_broadcast = Arc::clone(&state_accept);
+            tokio::spawn(async move {
+                let st = state_broadcast.lock().await;
+                st.broadcast_client_list();
+            });
+
+            // TASK DI SCRITTURA (dal canale interno -> socket del client (S2C)):
+            /*Se il canale relativo al client specifico riceve un messaggio lo inoltra al socket del client. */
             let mut write_task = tokio::spawn(async move {
                 while let Some(msg) = rx.recv().await {
                     if ws_write.send(Message::Text(msg)).await.is_err() {
@@ -165,10 +171,13 @@ async fn main() {
                         }
                     }
                 }
-
-                // cleanup alla chiusura della connessione
-                let mut st = state_read.lock().await;
-                st.remove_client(id);
+                {
+                    // cleanup alla chiusura della connessione
+                    let mut st = state_read.lock().await;
+                    st.remove_client(id);
+                }
+                // Invio a tutti i client la lista broadcast aggiornata
+                st.broadcast_client_list();
             });
 
 
