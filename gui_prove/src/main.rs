@@ -1,10 +1,13 @@
 use client::ClientHandle;
 use eframe::egui;
 use protocol::{ClientToServer as C2S, ServerToClient as S2C};
-use std::{collections::HashSet, sync::{Arc, Mutex}};
+use std::{
+    collections::HashSet,
+    sync::{Arc, Mutex},
+};
+use tokio::sync::{mpsc};
 use tokio::spawn;
 use uuid::Uuid;
-
 
 //i parametri dell'app
 #[derive(Clone)]
@@ -14,7 +17,6 @@ struct MyApp {
     selected_chat: Option<Uuid>, // una sorta di state come in react. cliccare su una chat lo fa cambiare, in modo tale che il pannello centrale sappia a che chat stiamo scrivendo
     input_message: String,       // testo scritto dall'utente
 }
-
 
 //valori di default per i parametri
 impl Default for MyApp {
@@ -29,14 +31,12 @@ impl Default for MyApp {
 }
 
 impl eframe::App for MyApp {
-
     // funzione update: svolge quello che deve essere fatto per aggiornare continuamente la schermata.
     // esempio -> aggiorna la lista di chat disponibili
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        
-        
         if let Some(client) = &self.client {
-            if let Ok(clients) = client.all_clients.try_lock() { //try_lock perchè non è bloccante
+            if let Ok(clients) = client.all_clients.try_lock() {
+                //try_lock perchè non è bloccante
                 self.connected_users = clients.clone();
             }
         }
@@ -57,17 +57,19 @@ impl eframe::App for MyApp {
 
         // pannello centrale
         egui::CentralPanel::default().show(ctx, |ui| {
-            render_central_panel(ui, &mut self.selected_chat, &mut self.input_message);
+            if let Some(client) = &self.client {
+                render_central_panel(ui, &mut self.selected_chat, &mut self.input_message,client.sender.clone());
+            }
         });
     }
 }
 
 // Funzione per il pannello sinistro (Nome app + tuo id + lista chat)
 fn render_side_panel(
-    ui: &mut egui::Ui,                      //UI
-    connected_users: &HashSet<Uuid>,        //LISTA AGGIORNATA DI UTENTI CONNESSI
-    selected_chat: &mut Option<Uuid>,       //CHAT CHE HA SELEZIONATO AL MOMENTO
-    user_id: Uuid,                          //ID DEL CLIENT
+    ui: &mut egui::Ui,                //UI
+    connected_users: &HashSet<Uuid>,  //LISTA AGGIORNATA DI UTENTI CONNESSI
+    selected_chat: &mut Option<Uuid>, //CHAT CHE HA SELEZIONATO AL MOMENTO
+    user_id: Uuid,                    //ID DEL CLIENT
 ) {
     ui.heading(egui::RichText::new("Ruggine").strong().size(32.0));
     ui.label(format!("Il tuo id:{}", user_id.to_string()));
@@ -95,10 +97,11 @@ fn render_central_panel(
     ui: &mut egui::Ui,
     selected_chat: &Option<Uuid>,
     input_message: &mut String,
+    sender: mpsc::UnboundedSender<C2S>,
 ) {
     ui.vertical(|ui| match selected_chat {
         Some(id) => {
-            render_selected_chat(ui, id, input_message);
+            render_selected_chat(ui, id, input_message,sender);
         }
         None => {
             ui.heading("Nessuna chat selezionata");
@@ -108,7 +111,12 @@ fn render_central_panel(
 }
 
 // cosa mostrare quando viene selezionata la chat (destinatario, messaggi vecchi, casella invio)
-fn render_selected_chat(ui: &mut egui::Ui, id: &Uuid, input_message: &mut String) {
+fn render_selected_chat(
+    ui: &mut egui::Ui,
+    id: &Uuid,
+    input_message: &mut String,
+    sender: mpsc::UnboundedSender<C2S>
+) {
     ui.label(format!("{}", id));
     ui.separator();
     ui.add_space(10.0); // spazio tra contenuto e input
@@ -124,6 +132,8 @@ fn render_selected_chat(ui: &mut egui::Ui, id: &Uuid, input_message: &mut String
             // Pulsante invia
             if ui.button("Invia").clicked() {
                 println!("Messaggio inviato: {} a: {}", input_message, id);
+                //utilizzo il sender preso nel clientHandler per inviare il messaggio al server
+                sender.send(C2S::Dm { to: (*id), text: (input_message.to_string()) }).expect("Errore nell'invio");
                 input_message.clear();
             }
         });
@@ -149,7 +159,7 @@ async fn main() -> eframe::Result<()> {
             }
         });
     }
-    
+
     // avvia la GUI, passando myApp, per i parametri
     let options = eframe::NativeOptions::default();
     eframe::run_native(
