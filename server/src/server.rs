@@ -84,7 +84,7 @@ impl ServerState {
         }
     }
 
-    pub fn get_client_list(&self) -> Vec<ClientId> {
+    pub fn get_client_list(&self) -> HashSet<ClientId> {
         self.clients.keys()
             .cloned()
             .collect()

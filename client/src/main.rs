@@ -6,8 +6,10 @@ use futures_util::{SinkExt, StreamExt};
 use protocol::{ClientToServer as C2S, ServerToClient as S2C};
 use tokio::sync::mpsc;
 use tokio_tungstenite::{connect_async, tungstenite::Message};
-use tungstenite::client;
 use uuid::Uuid;
+
+mod api;
+use api::ClientState;
 
 pub type ClientId = Uuid;
 
@@ -21,11 +23,11 @@ async fn main() -> anyhow::Result<()> {
     // canale per inviare messaggi al writer
     let (tx, mut rx) = mpsc::unbounded_channel::<C2S>();
 
-    // creo la lista di tutti gli utenti connessi
-    let mut all_client_id : Arc<Mutex<Vec<ClientId>>> = Arc::new(Mutex::new(Vec::new()));
+    // inizializzazione dello stato
+    let client_state = Arc::new(Mutex::new(ClientState::new()));
 
-    // clona l'Arc per il read_task
-    let client_list_for_read = Arc::clone(&all_client_id);
+    // passaggio delle referenze ai task (usando il metodo getter)
+    let client_list_for_read = Arc::clone(&client_state);
 
     let mut write_task = tokio::spawn(async move {
         while let Some(msg) = rx.recv().await {
@@ -66,9 +68,9 @@ async fn main() -> anyhow::Result<()> {
                         Ok(S2C::Err { text }) =>
                             eprintln!("[ERR] {text}"),
                         Ok(S2C::Welcome { .. }) => { /* già gestito sopra */ }
-                        Ok(S2C::UpdateLstClient {list: vec}) =>{
-                            let client_list = client_list_for_read.lock().await;
-                            *client_list = vec;
+                        Ok(S2C::UpdateLstClient {list: set}) =>{
+                            let mut client_list = client_list_for_read.lock().await;
+                            client_list.update_client_list(set);
                         }
                         Err(e) => println!("<< {txt} (non-JSON: {e})"),
                     }
