@@ -1,6 +1,6 @@
 # ./Cargo.toml (root)
 [workspace]
-members = ["client", "server", "protocol"]
+members = ["client", "server", "protocol","gui_prove"]
 
 # Facoltativo: dipendenze condivise per tutti i membri
 [workspace.dependencies]

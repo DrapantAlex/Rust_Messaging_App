@@ -91,11 +91,11 @@ impl ServerState {
     }
 
     pub fn broadcast_client_list(&self) {
-        let client_list = self.get_client_id_list();
+        let client_list = self.get_client_list();
 
         let update_msg = S2C::UpdateLstClient { list: client_list };
         let payload = match serde_json::to_string(&update_msg) {
-            Ok(p) => p,
+            Ok(p) => p, 
             Err(e) => {
                 eprintln!("Errore serializzazione lista client: {}", e);
                 return;

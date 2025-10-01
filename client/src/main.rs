@@ -71,6 +71,7 @@ async fn main() -> anyhow::Result<()> {
                         Ok(S2C::UpdateLstClient {list: set}) =>{
                             let mut client_list = client_list_for_read.lock().await;
                             client_list.update_client_list(set);
+                            println!("{:?}",client_list.get_client_ids());
                         }
                         Err(e) => println!("<< {txt} (non-JSON: {e})"),
                     }
