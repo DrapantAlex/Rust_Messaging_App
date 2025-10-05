@@ -13,8 +13,8 @@ pub struct CpuMonitor {
 }
 
 impl CpuMonitor {
-    /// Create a new CPU monitor for a specific process
-    /// process_name: "server", "client", "gui", etc.
+    // Create a new CPU monitor for a specific process
+    // process_name: "server", "client", "gui", etc.
     pub fn new(process_name: &str) -> Self {
         let log_path = "logs/cpu_usage.log".to_string();
         
@@ -27,10 +27,10 @@ impl CpuMonitor {
         }
     } 
 
-    /// Start monitoring CPU usage every 2 minutes but now to test it 40 seconds
-    /// This should be spawned as a tokio task
+    // Start monitoring CPU usage every 2 minutes (FOR TESTING EVERY 30 SECONDS) #TODO
+    // spawned as a tokio task in the various main(s)
     pub async fn start_monitoring(self) {
-        let mut interval = interval(Duration::from_secs(40)); 
+        let mut interval = interval(Duration::from_secs(30)); 
 
         loop {
             interval.tick().await;
