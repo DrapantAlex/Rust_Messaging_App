@@ -47,7 +47,7 @@ impl CpuMonitor {
                     
                     let log_entry = format!(
                         "[{}] Process: {} | CPU: {:.2}% | Memory: {:.2} MB\n",
-                        Local::now().format("%Y-%m-%d %H:%M:%S"),
+                        Local::now().format("%d-%m %H:%M:%S"),
                         self.process_name,
                         cpu_usage,
                         memory as f64 / 1024.0 / 1024.0
