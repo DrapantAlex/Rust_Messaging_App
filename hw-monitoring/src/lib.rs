@@ -62,18 +62,19 @@ impl CpuMonitor {
         }
     }
 
-    /// Write log entry to file (creates logs directory if needed)
     fn write_to_log(path: &str, entry: &str) -> std::io::Result<()> {
-        // Create logs directory if it doesn't exist
-        std::fs::create_dir_all("logs")?;
-        
-        let mut file = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(path)?;
-        
-        file.write_all(entry.as_bytes())?;
-        file.flush()?;
-        Ok(())
+    // Extract directory from path and create it
+    if let Some(parent) = std::path::Path::new(path).parent() {
+        std::fs::create_dir_all(parent)?;
     }
+    
+    let mut file = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)?;
+    
+    file.write_all(entry.as_bytes())?;
+    file.flush()?;
+    Ok(())
+}
 }

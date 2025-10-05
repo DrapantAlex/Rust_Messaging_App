@@ -7,6 +7,7 @@ use tokio::sync::Mutex;
 use tokio::sync::mpsc::{self, UnboundedSender};
 use tokio_tungstenite::{accept_async, tungstenite::Message};
 use uuid::Uuid; // libreria per generare id
+use monitoring::CpuMonitor;
 
 mod server;
 use server::{ClientId, GroupId, JoinError, ServerState, Tx};
@@ -20,6 +21,12 @@ async fn main() {
 
     // clients hashMap: <Id,Sender>
     let state: Arc<Mutex<ServerState>> = Arc::new(Mutex::new(ServerState::new()));
+
+    // start the monitoring of the CPU
+    let cpu_monitor = CpuMonitor::new("server");
+    tokio::spawn(async move {
+        cpu_monitor.start_monitoring().await;
+    });
 
     /*listener.accept() -> il server si mette in ascolto passivamente sulla porta addr e attende una richiesta. Se la richiesta è accettata,
     gli viene restituito un TcpStream*/

@@ -7,6 +7,7 @@ use protocol::{ClientToServer as C2S, ServerToClient as S2C};
 use tokio::sync::mpsc;
 use tokio_tungstenite::{connect_async, tungstenite::Message};
 use uuid::Uuid;
+use monitoring::CpuMonitor;
 
 mod api;
 use api::ClientState;
@@ -17,6 +18,12 @@ pub type ClientId = Uuid;
 async fn main() -> anyhow::Result<()> {
     let (ws_stream, _resp) = connect_async("ws://127.0.0.1:9001").await?;
     println!("Connesso al server");
+
+    // start monitoring the CPU
+    let cpu_monitor = CpuMonitor::new("client");
+    tokio::spawn(async move {
+        cpu_monitor.start_monitoring().await;
+    });
 
     let (mut write, mut read) = ws_stream.split();
 
