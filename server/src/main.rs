@@ -7,7 +7,7 @@ use tokio::sync::Mutex;
 use tokio::sync::mpsc::{self, UnboundedSender};
 use tokio_tungstenite::{accept_async, tungstenite::Message};
 use uuid::Uuid; // libreria per generare id
-use monitoring::CpuMonitor;
+use hw_monitoring::CpuMonitor;
 
 mod server;
 use server::{ClientId, GroupId, JoinError, ServerState, Tx};

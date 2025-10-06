@@ -7,7 +7,7 @@ use protocol::{ClientToServer as C2S, ServerToClient as S2C};
 use tokio::sync::mpsc;
 use tokio_tungstenite::{connect_async, tungstenite::Message};
 use uuid::Uuid;
-use monitoring::CpuMonitor;
+use hw_monitoring::CpuMonitor;
 
 mod api;
 use api::ClientState;

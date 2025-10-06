@@ -1,5 +1,6 @@
 # ./Cargo.toml (root)
 [workspace]
+resolver = "3"
 members = ["client", "server", "protocol","gui_prove", "hw-monitoring"]
 
 # Facoltativo: dipendenze condivise per tutti i membri

@@ -709,6 +709,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "futures-util",
+ "hw-monitoring",
  "protocol",
  "serde",
  "serde_json",
@@ -2871,6 +2872,7 @@ name = "server"
 version = "0.1.0"
 dependencies = [
  "futures-util",
+ "hw-monitoring",
  "protocol",
  "serde",
  "serde_json",
