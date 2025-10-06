@@ -73,6 +73,7 @@ impl CpuMonitor {
         let mut file = OpenOptions::new()
             .create(true)
             .append(true)
+            .read(true) //should allow shared reding
             .open(path)?;
         
         file.lock_exclusive()?;
