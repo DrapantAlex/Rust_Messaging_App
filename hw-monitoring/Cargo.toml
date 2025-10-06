@@ -7,3 +7,4 @@ edition = "2024"
 sysinfo = { workspace = true }
 chrono = { workspace = true }
 tokio = { workspace = true }
+fs2 = "0.4"
