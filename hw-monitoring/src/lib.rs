@@ -48,7 +48,7 @@ impl CpuMonitor {
                     
                     let log_entry = format!(
                         "[{}] Process: {} | CPU: {:.2}% | Memory: {:.2} MB\n",
-                        Local::now().format("%d-%m %H:%M:%S"),
+                        Local::now().format("%d-%m-%Y- %H:%M:%S"),
                         self.process_name,
                         cpu_usage,
                         memory as f64 / 1024.0 / 1024.0
@@ -63,19 +63,26 @@ impl CpuMonitor {
         }
     }
 
+    //to avoid race conditions uses fs2 to lock the file during write operations
     fn write_to_log(path: &str, entry: &str) -> std::io::Result<()> {
-    // Extract directory from path and create it
-    if let Some(parent) = std::path::Path::new(path).parent() {
-        std::fs::create_dir_all(parent)?;
+        // Extract directory from path and create it
+        if let Some(parent) = std::path::Path::new(path).parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        
+        let mut file = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)?;
+        
+        file.lock_exclusive()?;
+
+        file.write_all(entry.as_bytes())?;
+        file.flush()?;
+
+        // file.unlock()?; unnecessary, it's counter-intuitive tho
+        // Lock is automatically released when `file` goes out of scope, best practice for rust fs2
+
+        Ok(())
     }
-    
-    let mut file = OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(path)?;
-    
-    file.write_all(entry.as_bytes())?;
-    file.flush()?;
-    Ok(())
-}
 }
