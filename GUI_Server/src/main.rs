@@ -202,7 +202,7 @@ pub fn spawn_ws_client(tx_ev: mpsc::Sender<AdminEvent>) {
                                 }
                             }
                             Ok(_) => continue,
-                            Err(e) => {
+                            Err(_) => {
                                 break;
                             }
                         }
@@ -211,7 +211,8 @@ pub fn spawn_ws_client(tx_ev: mpsc::Sender<AdminEvent>) {
                     // resetta il backoff dopo una connessione riuscita
                     backoff = Duration::from_secs(2);
                 }
-                Err(e) => {
+                Err(_) => {
+                    break;
                 }
             }
 
