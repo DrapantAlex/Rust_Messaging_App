@@ -37,6 +37,7 @@ async fn main() {
     gli viene restituito un TcpStream*/
     while let Ok((stream, _)) = listener.accept().await {
         let state_accept = Arc::clone(&state);
+        let admin_hub = Arc::clone(&admin);
 
         // CREAZIONE THREAD PER UNA NUOVA CONNESSIONE
         tokio::spawn(async move {
@@ -58,6 +59,8 @@ async fn main() {
                 let mut st = state_accept.lock().await;
                 st.add_client(id, tx.clone());
             }
+            //Aggiornamento GUI server
+            admin_hub.publish().await;
 
             // Invia Welcome { id } in JSON
             let welcome = S2C::Welcome { id };
@@ -195,6 +198,7 @@ async fn main() {
                     // Invio a tutti i client la lista broadcast aggiornata
                     st.broadcast_client_list();
                 }
+                admin_hub.publish().await;
             });
 
             // Se uno dei due task termina, ferma anche l’altro
