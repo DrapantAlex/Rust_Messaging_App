@@ -12,8 +12,8 @@ use protocol::{ClientToServer as C2S, ServerToClient as S2C};
 mod server;
 use server::{ServerState, ClientId, GroupId, Tx, JoinError};
 
-mod gui;
-use gui::AdminHub;
+mod hub;
+use hub::AdminHub;
 
 type Rx = mpsc::UnboundedReceiver<String>;
 

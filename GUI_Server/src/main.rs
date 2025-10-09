@@ -107,6 +107,7 @@ impl Dashboard {
 }
 
 impl App for Dashboard {
+    //Funzione chiamata continuamente dal runtime grafico
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.pump_channels();
 
@@ -185,8 +186,6 @@ impl App for Dashboard {
 
 pub fn spawn_ws_client(tx_ev: mpsc::Sender<AdminEvent>) {
     tokio::spawn(async move {
-        let mut backoff = Duration::from_secs(2);
-
         loop {
             match connect_async(WS_URL).await {
                 Ok((ws, _resp)) => {
@@ -207,18 +206,11 @@ pub fn spawn_ws_client(tx_ev: mpsc::Sender<AdminEvent>) {
                             }
                         }
                     }
-
-                    // resetta il backoff dopo una connessione riuscita
-                    backoff = Duration::from_secs(2);
                 }
                 Err(_) => {
                     break;
                 }
             }
-
-            // retry con backoff semplice (max 10s)
-            tokio::time::sleep(backoff).await;
-            backoff = (backoff * 2).min(Duration::from_secs(10));
         }
     });
 }
