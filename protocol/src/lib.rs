@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -17,6 +19,7 @@ pub enum ServerToClient {
     Welcome { id: Uuid },
     Dm { from: Uuid, text: String },
     GroupMsg { from: Uuid, group: Uuid, text: String },
+    UpdateLstClient { list: HashSet<Uuid>},
     Sys { text: String },
     Err { text: String },
 }

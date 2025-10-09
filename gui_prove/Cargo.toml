@@ -1,0 +1,16 @@
+[package]
+name = "gui_prove"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+protocol = { path = "../protocol" }
+client = { path = "../client" }
+eframe = "0.27" 
+uuid = { version = "1", features = ["v4", "macro-diagnostics"] }
+tokio = { version = "1", features = ["full"] }
+tokio-tungstenite = "0.21"
+tungstenite = "0.21"
+futures-util = "0.3"
+anyhow = "1"  
+

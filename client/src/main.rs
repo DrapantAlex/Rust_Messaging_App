@@ -1,8 +1,17 @@
+use std::sync::Arc;
+use tokio::sync::Mutex; // Nessun blocco del runtime, alte prestazioni in concorrenza.
+// evito di usare std::sync::Mutex perchè siccome abbiamo molti thread, ci puo essere un possibile deadlock
 // client/src/main.rs
 use futures_util::{SinkExt, StreamExt};
 use protocol::{ClientToServer as C2S, ServerToClient as S2C};
 use tokio::sync::mpsc;
 use tokio_tungstenite::{connect_async, tungstenite::Message};
+use uuid::Uuid;
+
+mod api;
+use api::ClientState;
+
+pub type ClientId = Uuid;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -13,6 +22,12 @@ async fn main() -> anyhow::Result<()> {
 
     // canale per inviare messaggi al writer
     let (tx, mut rx) = mpsc::unbounded_channel::<C2S>();
+
+    // inizializzazione dello stato
+    let client_state = Arc::new(Mutex::new(ClientState::new()));
+
+    // passaggio delle referenze ai task (usando il metodo getter)
+    let client_list_for_read = Arc::clone(&client_state);
 
     let mut write_task = tokio::spawn(async move {
         while let Some(msg) = rx.recv().await {
@@ -53,6 +68,11 @@ async fn main() -> anyhow::Result<()> {
                         Ok(S2C::Err { text }) =>
                             eprintln!("[ERR] {text}"),
                         Ok(S2C::Welcome { .. }) => { /* già gestito sopra */ }
+                        Ok(S2C::UpdateLstClient {list: set}) =>{
+                            let mut client_list = client_list_for_read.lock().await;
+                            client_list.update_client_list(set);
+                            println!("{:?}",client_list.get_client_ids());
+                        }
                         Err(e) => println!("<< {txt} (non-JSON: {e})"),
                     }
                 }

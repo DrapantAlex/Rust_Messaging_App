@@ -1,13 +1,12 @@
 use futures_util::{SinkExt, StreamExt};
+use protocol::{ClientToServer as C2S, ServerToClient as S2C};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use tokio::net::TcpListener;
 use tokio::sync::Mutex;
 use tokio::sync::mpsc::{self, UnboundedSender};
 use tokio_tungstenite::{accept_async, tungstenite::Message};
-use uuid::Uuid; // libreria per generare id 
-// è necessario utilizzare una libreria ??? o si può semplicemente utilizzare un counter ?? U01,U02 etc ??
-use protocol::{ClientToServer as C2S, ServerToClient as S2C};
+use uuid::Uuid; // libreria per generare id
 
 mod server;
 use server::{ServerState, ClientId, GroupId, Tx, JoinError};
@@ -34,15 +33,15 @@ async fn main() {
         let _ = admin_ws.spawn_ws("127.0.0.1:9002").await;
     });
 
-    /*listener.accept() -> il server si mette in ascolto passivamente sulla porta addr e attende una richiesta. Se la richiesta è accettata, 
-                           gli viene restituito un TcpStream*/
+    /*listener.accept() -> il server si mette in ascolto passivamente sulla porta addr e attende una richiesta. Se la richiesta è accettata,
+    gli viene restituito un TcpStream*/
     while let Ok((stream, _)) = listener.accept().await {
         let state_accept = Arc::clone(&state);
 
         // CREAZIONE THREAD PER UNA NUOVA CONNESSIONE
         tokio::spawn(async move {
-            /*accept_async(stream) -> esegue l'handshake lato server e restituisce un WebSocketStream. Non lo eseguo al di fuori del ciclo per 
-                                      creare canali dedicati ad ogni client*/
+            /*accept_async(stream) -> esegue l'handshake lato server e restituisce un WebSocketStream. Non lo eseguo al di fuori del ciclo per
+            creare canali dedicati ad ogni client*/
             let ws_stream = accept_async(stream).await.unwrap();
 
             //Generazione casuale dell'id associato al client
@@ -67,8 +66,15 @@ async fn main() {
                 .await
                 .expect("Errore invio Welcome");
 
-                        // TASK DI SCRITTURA (dal canale interno -> socket del client (S2C)):
-                        /*Se il canale relativo al client specifico riceve un messaggio lo inoltra al socket del client. */
+            // Invio broadcast la nuova lista a tutti i client, visto che se ne è aggiunto uno nuovo
+            let state_broadcast = Arc::clone(&state_accept);
+            tokio::spawn(async move {
+                let st = state_broadcast.lock().await;
+                st.broadcast_client_list();
+            });
+
+            // TASK DI SCRITTURA (dal canale interno -> socket del client (S2C)):
+            /*Se il canale relativo al client specifico riceve un messaggio lo inoltra al socket del client. */
             let mut write_task = tokio::spawn(async move {
                 while let Some(msg) = rx.recv().await {
                     if ws_write.send(Message::Text(msg)).await.is_err() {
@@ -112,7 +118,8 @@ async fn main() {
                         }
 
                         C2S::Dm { to, text } => {
-                            let payload = serde_json::to_string(&S2C::Dm { from: id, text }).unwrap();
+                            let payload =
+                                serde_json::to_string(&S2C::Dm { from: id, text }).unwrap();
                             let maybe_tx = {
                                 let st = state_read.lock().await;
                                 st.clients_ref().get(&to).cloned()
@@ -159,14 +166,18 @@ async fn main() {
                                 continue;
                             }
 
-                            let payload = serde_json::to_string(
-                                &S2C::GroupMsg { from: id, group, text }
-                            ).unwrap();
+                            let payload = serde_json::to_string(&S2C::GroupMsg {
+                                from: id,
+                                group,
+                                text,
+                            })
+                            .unwrap();
 
                             // Mappa membri -> Tx, poi invia
                             let targets = {
                                 let st = state_read.lock().await;
-                                members.iter()
+                                members
+                                    .iter()
                                     .filter_map(|cid| st.clients_ref().get(cid).cloned())
                                     .collect::<Vec<_>>()
                             };
@@ -177,12 +188,14 @@ async fn main() {
                         }
                     }
                 }
-
-                // cleanup alla chiusura della connessione
-                let mut st = state_read.lock().await;
-                st.remove_client(id);
+                {
+                    // cleanup alla chiusura della connessione
+                    let mut st = state_read.lock().await;
+                    st.remove_client(id);
+                    // Invio a tutti i client la lista broadcast aggiornata
+                    st.broadcast_client_list();
+                }
             });
-
 
             // Se uno dei due task termina, ferma anche l’altro
             tokio::select! {
