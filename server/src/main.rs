@@ -11,6 +11,10 @@ use protocol::{ClientToServer as C2S, ServerToClient as S2C};
 
 mod server;
 use server::{ServerState, ClientId, GroupId, Tx, JoinError};
+
+mod gui;
+use gui::AdminHub;
+
 type Rx = mpsc::UnboundedReceiver<String>;
 
 #[tokio::main]
@@ -21,6 +25,14 @@ async fn main() {
 
     // clients hashMap: <Id,Sender>
     let state: Arc<Mutex<ServerState>> = Arc::new(Mutex::new(ServerState::new()));
+
+    // Avvia canale con la gui
+    let admin = Arc::new(AdminHub::new(state.clone()));
+    let admin_ws = admin.clone();
+    tokio::spawn(async move {
+        // porta dedicata per la GUI admin
+        let _ = admin_ws.spawn_ws("127.0.0.1:9002").await;
+    });
 
     /*listener.accept() -> il server si mette in ascolto passivamente sulla porta addr e attende una richiesta. Se la richiesta è accettata, 
                            gli viene restituito un TcpStream*/

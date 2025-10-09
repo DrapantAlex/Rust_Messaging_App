@@ -1,53 +1,55 @@
 use chrono::{DateTime, Utc};
+use futures_util::{SinkExt, StreamExt};
 use eframe::{egui, App};
 use egui::{Color32, RichText, Rounding, Vec2, Ui}; // <— Ui dal modulo giusto
 use egui_extras::{Size, StripBuilder};
-use rand::Rng;
 use std::time::{Duration, Instant};
+use protocol_gui_server::{Stats, AdminEvent};
+use std::sync::mpsc;
+use tokio_tungstenite::{connect_async, tungstenite::Message};
+
+const WS_URL: &str = "ws://127.0.0.1:9002";
 
 struct Dashboard {
     started_at: Instant,
     last_tick: Instant,
     now_utc: DateTime<Utc>,
-    online_users: u32,
-    groups_total: u32,
-    total_users: u32,
-    active_groups: u32,
+    online_users: u64,
+    groups_total: u64,
+    total_users: u64,
+    active_groups: u64,
+    rx_events: mpsc::Receiver<AdminEvent>,
 }
 
-impl Default for Dashboard {
-    fn default() -> Self {
+impl Dashboard {
+    fn new(rx_events: mpsc::Receiver<AdminEvent>) -> Self {
         Self {
             started_at: Instant::now(),
             last_tick: Instant::now(),
             now_utc: Utc::now(),
             online_users: 0,
-            groups_total: 0,
             total_users: 0,
+            groups_total: 0,
             active_groups: 0,
+            rx_events,
         }
     }
-}
 
-impl Dashboard {
-    fn push_sample(&mut self) {
-        /*
-        TODO: Funzione che interroga l'API esposte dal server per acquisire i parametri da visualizzare
-        let mut rng = rand::thread_rng();
-        let base_online =
-            180i32 + ((self.started_at.elapsed().as_secs_f32() / 20.0).sin() * 40.0) as i32;
-        let jitter = rng.gen_range(-10..=10);
-        self.online_users = (base_online + jitter).max(0) as u32;
+    fn apply_stats(&mut self, s: &Stats) {
+        self.online_users = s.users_online;
+        self.total_users = s.users_registered;
+        self.groups_total = s.groups_created;
+        self.active_groups = s.active_groups;
+        self.now_utc = Utc::now();
+    }
 
-        self.groups_total = self.groups_total.saturating_add(rng.gen_range(0..=3));
-        self.total_users = self.total_users.saturating_add(rng.gen_range(0..=5));
-
-        let max_active = self.groups_total.max(50);
-        let base_active = (max_active as f32 * 0.35) as u32;
-        let jitter_active = rng.gen_range(0..=15);
-        self.active_groups = base_active.saturating_add(jitter_active);
-
-        self.now_utc = Utc::now();*/
+    fn pump_channels(&mut self) {
+        // drena tutti gli AdminEvent arrivati
+        while let Ok(ev) = self.rx_events.try_recv() {
+            match ev {
+                AdminEvent::Snapshot(s) | AdminEvent::StatsUpdated(s) => self.apply_stats(&s),
+            }
+        }
     }
 
     // Card che riempie la cella e centra titolo + numero
@@ -106,8 +108,11 @@ impl Dashboard {
 
 impl App for Dashboard {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.pump_channels();
+
+        // repaint periodico per il clock
         if self.last_tick.elapsed() >= Duration::from_secs(1) {
-            self.push_sample();
+            self.now_utc = Utc::now();
             self.last_tick = Instant::now();
             ctx.request_repaint();
         }
@@ -178,11 +183,53 @@ impl App for Dashboard {
     }
 }
 
-fn main() -> eframe::Result<()> {
+pub fn spawn_ws_client(tx_ev: mpsc::Sender<AdminEvent>) {
+    tokio::spawn(async move {
+        let mut backoff = Duration::from_secs(2);
+
+        loop {
+            match connect_async(WS_URL).await {
+                Ok((ws, _resp)) => {
+
+                    let (_write, mut read) = ws.split();
+
+                    // leggi finché la connessione resta viva
+                    while let Some(msg) = read.next().await {
+                        match msg {
+                            Ok(Message::Text(txt)) => {
+                                if let Ok(ev) = serde_json::from_str::<AdminEvent>(&txt) {
+                                    let _ = tx_ev.send(ev);
+                                }
+                            }
+                            Ok(_) => continue,
+                            Err(e) => {
+                                break;
+                            }
+                        }
+                    }
+
+                    // resetta il backoff dopo una connessione riuscita
+                    backoff = Duration::from_secs(2);
+                }
+                Err(e) => {
+                }
+            }
+
+            // retry con backoff semplice (max 10s)
+            tokio::time::sleep(backoff).await;
+            backoff = (backoff * 2).min(Duration::from_secs(10));
+        }
+    });
+}
+
+#[tokio::main]
+async fn main() -> eframe::Result<()> {
+    let (tx_ev, rx_ev) = std::sync::mpsc::channel::<AdminEvent>();
+    spawn_ws_client(tx_ev);
     let opts = eframe::NativeOptions::default();
     eframe::run_native(
         "Ruggine dashboard",
         opts,
-        Box::new(|_cc| Ok(Box::new(Dashboard::default()))),
+        Box::new(move |_cc| Ok(Box::new(Dashboard::new(rx_ev)))),
     )
 }

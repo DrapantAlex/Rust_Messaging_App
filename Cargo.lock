@@ -10,7 +10,13 @@ dependencies = [
  "eframe",
  "egui",
  "egui_extras",
+ "futures-util",
+ "protocol_gui_server",
  "rand",
+ "serde_json",
+ "tokio",
+ "tokio-tungstenite",
+ "tungstenite",
 ]
 
 [[package]]
@@ -2616,6 +2622,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "protocol_gui_server"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "pxfm"
 version = "0.1.24"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2868,6 +2881,7 @@ version = "0.1.0"
 dependencies = [
  "futures-util",
  "protocol",
+ "protocol_gui_server",
  "serde",
  "serde_json",
  "tokio",
