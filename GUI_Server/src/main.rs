@@ -1,18 +1,15 @@
 use chrono::{DateTime, Utc};
-use futures_util::{SinkExt, StreamExt};
+use futures_util::{StreamExt};
 use eframe::{egui, App};
-use egui::{Color32, RichText, Rounding, Vec2, Ui}; // <— Ui dal modulo giusto
-use egui_extras::{Size, StripBuilder};
-use std::time::{Duration, Instant};
+use std::time::{Instant};
 use protocol_gui_server::{Stats, AdminEvent};
 use std::sync::mpsc;
 use tokio_tungstenite::{connect_async, tungstenite::Message};
-use egui::{Direction, Layout};
+use egui::{pos2, Rect, Vec2};
 
 const WS_URL: &str = "ws://127.0.0.1:9002";
 
 struct Dashboard {
-    started_at: Instant,
     last_tick: Instant,
     now_utc: DateTime<Utc>,
     online_users: u64,
@@ -25,7 +22,6 @@ struct Dashboard {
 impl Dashboard {
     fn new(rx_events: mpsc::Receiver<AdminEvent>) -> Self {
         Self {
-            started_at: Instant::now(),
             last_tick: Instant::now(),
             now_utc: Utc::now(),
             online_users: 0,
@@ -52,56 +48,11 @@ impl Dashboard {
             }
         }
     }
-
-    // Card che riempie la cella e centra titolo + numero
-    fn kpi_card(ui: &mut Ui, title: &str, value: impl Into<String>, accent: Color32) {
-    let fill = if ui.visuals().dark_mode {
-        Color32::from_rgb(45, 45, 45)
-    } else {
-        Color32::WHITE
-    };
-
-    egui::Frame::none()
-        .fill(fill)
-        .rounding(Rounding::same(18.0))
-        .inner_margin(egui::Margin::symmetric(16.0, 16.0))
-        .show(ui, |ui| {
-            // occupa tutta la cella disponibile
-            let size = ui.available_size();
-            ui.set_min_size(size);
-
-            // layout centrato sia orizzontalmente che verticalmente
-            ui.allocate_ui_with_layout(
-                size,
-                Layout::centered_and_justified(Direction::TopDown),
-                |ui| {
-                    // calcolo dinamico dei font in base all’altezza interna
-                    let h = size.y.max(1.0);
-                    let title_size = (h * 0.12).clamp(14.0, 26.0);
-                    let value_size = (h * 0.40).clamp(32.0, 120.0);
-
-                    ui.label(
-                        RichText::new(title)
-                            .size(title_size)
-                            .color(ui.visuals().weak_text_color()),
-                    );
-                    ui.label(
-                        RichText::new(value.into())
-                            .size(value_size)
-                            .strong()
-                            .color(accent),
-                    );
-                },
-            );
-        });
-    }
-
 }
 
 impl App for Dashboard {
     //Funzione chiamata continuamente dal runtime grafico
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        use egui::{pos2, Align2, Color32, Rect, Vec2};
 
         self.pump_channels();
 
@@ -223,10 +174,9 @@ impl App for Dashboard {
                     x += cell_w + gap;
                 }
             y += cell_h + gap;
-        }
-    });
-}
-
+            }
+        });
+    }
 }
 
 pub fn spawn_ws_client(tx_ev: mpsc::Sender<AdminEvent>) {
