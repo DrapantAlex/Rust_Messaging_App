@@ -12,7 +12,11 @@ pub struct ServerState {
     // saranno gli utenti registrati attualmente connessi
     // sono diversi da quelli nel db: nel db TUTTI gli utenti autenticati
     clients: HashMap<ClientId, Tx>, // client -> canale verso il suo write_task (per poter inviare il messaggio al client)
-    groups:  HashMap<GroupId, HashSet<ClientId>>, // gruppo -> membri
+    groups:  HashMap<GroupId, HashSet<ClientId>>, // gruppo -> membri || utilizzo possibile cache ->
+    // usiamo quando un utente manda un messaggio per un gruppo, cosi non interrogo il db ogni volta
+    // per ricevere la lista degli id collegati
+    // nel caso implementassimo le modifiche degli utenti di un gruppo
+    // quando inserisco un utente ad un gruppo elimino la entry di quel gruppo da dalla mappa  
     db:  DbPool
 }
 
@@ -45,13 +49,14 @@ impl ServerState {
         for m in self.groups.values_mut() { m.remove(&id); }
         self.groups.retain(|_, m| !m.is_empty());
     }
-
-    pub fn join(&mut self, g: GroupId, id: ClientId) -> Result<bool, JoinError> {
+    
+    //da aggiungere nel caso i gruppi siano modificabili
+    /*pub fn join(&mut self, g: GroupId, id: ClientId) -> Result<bool, JoinError> {
         match self.groups.get_mut(&g) {
             Some(members) => Ok(members.insert(id)),
             None => Err(JoinError::GroupNotFound),
         }
-    }
+    }*/
 
     pub fn leave(&mut self, g: GroupId, id: ClientId) {
         if let Some(m) = self.groups.get_mut(&g) { m.remove(&id); }
@@ -66,6 +71,7 @@ impl ServerState {
     }
 
     pub fn group_msg(&mut self, from: ClientId, g: GroupId, text: String) {
+        // da modificare: quando voglio mandare un messa
         if let Some(members) = self.groups.get(&g).cloned() {
             let payload = serde_json::to_string(&S2C::GroupMsg { from, group: g, text }).unwrap();
             for cid in members {

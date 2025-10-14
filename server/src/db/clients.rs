@@ -10,3 +10,8 @@ pub struct Clients {
 }
 
 //api per clients
+
+// lista di tutti i client (non quelli connessi, tutti)
+// aggiungere nuovo client 
+// eliminare un client 
+// tutti gli utenti registrati (LEN, solo numero)
