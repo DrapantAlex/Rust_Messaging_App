@@ -3,20 +3,24 @@ use tokio::sync::mpsc;
 use uuid::Uuid;
 use protocol::{ClientToServer as C2S, ServerToClient as S2C};
 
+pub type DbPool = crate::db::DbPool; // Riferimento al tipo definito in src/db/mod.rs
 pub type ClientId = Uuid;
 pub type GroupId  = Uuid;
 pub type Tx = mpsc::UnboundedSender<String>;
 
-pub struct ServerState {
+pub struct ServerState { 
+    // saranno gli utenti registrati attualmente connessi
+    // sono diversi da quelli nel db: nel db TUTTI gli utenti autenticati
     clients: HashMap<ClientId, Tx>, // client -> canale verso il suo write_task (per poter inviare il messaggio al client)
     groups:  HashMap<GroupId, HashSet<ClientId>>, // gruppo -> membri
+    db:  DbPool
 }
 
 #[derive(Debug)]
 pub enum JoinError { GroupNotFound }
 
 impl ServerState {
-    pub fn new() -> Self { Self { clients: HashMap::new(), groups: HashMap::new() } }
+    pub fn new(db: DbPool) -> Self { Self { clients: HashMap::new(), groups: HashMap::new(), db } }
 
     pub fn clients_ref(&self) -> &HashMap<ClientId, Tx> {
         &self.clients

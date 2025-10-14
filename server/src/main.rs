@@ -14,6 +14,9 @@ use server::{ServerState, ClientId, GroupId, Tx, JoinError};
 mod hub;
 use hub::AdminHub;
 
+mod db;
+use db::DbPool; // Importa il tipo del Pool
+
 type Rx = mpsc::UnboundedReceiver<String>;
 
 #[tokio::main]
@@ -22,8 +25,22 @@ async fn main() {
     let listener = TcpListener::bind(&addr).await.unwrap();
     println!("Server WebSocket in ascolto su {}", addr);
 
+    // inizializzo il db
+    let db_url = "database1.sqlite";
+    let db_pool: DbPool = match db::initialize_db_pool(db_url).await {
+        Ok(pool) => {
+            println!("Connessione al database {} riuscita.", db_url);
+            pool
+        }
+        Err(e) => {
+            eprintln!("Errore critico durante l'inizializzazione del database: {}", e);
+            // Non possiamo avviare il server senza DB
+            return; 
+        }
+    };
+
     // clients hashMap: <Id,Sender>
-    let state: Arc<Mutex<ServerState>> = Arc::new(Mutex::new(ServerState::new()));
+    let state: Arc<Mutex<ServerState>> = Arc::new(Mutex::new(ServerState::new(db_pool)));
 
     // Avvia canale con la gui
     let admin = Arc::new(AdminHub::new(state.clone()));
