@@ -11,6 +11,7 @@ pub enum ClientToServer {
     Join { group: Uuid },
     Leave { group: Uuid },
     GroupMsg { group: Uuid, text: String },
+    MakeGroup {group_name: String, group_members: Vec<Uuid> }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
