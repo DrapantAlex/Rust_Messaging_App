@@ -418,7 +418,8 @@ fn render_side_panel(
                             .fill(Color32::WHITE);
 
                         if is_selected {
-                            button = button.stroke(egui::Stroke::new(2.0, Color32::from_rgb(5, 94, 237)));
+                            button = button
+                                .stroke(egui::Stroke::new(2.0, Color32::from_rgb(5, 94, 237)));
                         }
 
                         if ui.add(button).clicked() {
@@ -688,10 +689,23 @@ async fn main() -> eframe::Result<()> {
     }
 
     // avvia la GUI, passando myApp, per i parametri
-    let options = eframe::NativeOptions::default();
+    let mut native_options = eframe::NativeOptions::default();
     eframe::run_native(
         "Ruggine", //TITOLO FINESTRA
-        options,
-        Box::new(move |_cc| Box::new(app.lock().unwrap().clone())),
+        native_options,
+        Box::new(move |cc| {
+            
+            // Ottieni il contesto di egui
+            let ctx = &cc.egui_ctx;
+
+            // --- LA PARTE FONDAMENTALE ---
+            // 1. Ottieni la Modalità Chiara (Light Visuals)
+            let visuals = egui::Visuals::light();
+            
+            // 2. Applica la Modalità Chiara al contesto di egui
+            ctx.set_visuals(visuals);
+            // -----------------------------
+            
+            Box::new(app.lock().unwrap().clone())}),
     )
 }

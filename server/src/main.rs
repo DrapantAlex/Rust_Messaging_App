@@ -206,6 +206,7 @@ async fn main() {
                                 let _ = tx.send(payload.clone());
                             }
                         }
+                        _ => continue
                     }
                 }
                 {

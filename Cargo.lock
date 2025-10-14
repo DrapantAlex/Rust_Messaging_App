@@ -2269,10 +2269,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "gui_prove"
+name = "gui_client"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "chrono",
  "client",
  "eframe 0.27.2",
  "futures-util",
