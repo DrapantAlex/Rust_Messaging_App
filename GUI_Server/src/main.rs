@@ -1,17 +1,15 @@
 use chrono::{DateTime, Utc};
-use futures_util::{SinkExt, StreamExt};
+use futures_util::{StreamExt};
 use eframe::{egui, App};
-use egui::{Color32, RichText, Rounding, Vec2, Ui}; // <— Ui dal modulo giusto
-use egui_extras::{Size, StripBuilder};
-use std::time::{Duration, Instant};
+use std::time::{Instant};
 use protocol_gui_server::{Stats, AdminEvent};
 use std::sync::mpsc;
 use tokio_tungstenite::{connect_async, tungstenite::Message};
+use egui::{pos2, Rect, Vec2};
 
 const WS_URL: &str = "ws://127.0.0.1:9002";
 
 struct Dashboard {
-    started_at: Instant,
     last_tick: Instant,
     now_utc: DateTime<Utc>,
     online_users: u64,
@@ -24,7 +22,6 @@ struct Dashboard {
 impl Dashboard {
     fn new(rx_events: mpsc::Receiver<AdminEvent>) -> Self {
         Self {
-            started_at: Instant::now(),
             last_tick: Instant::now(),
             now_utc: Utc::now(),
             online_users: 0,
@@ -51,73 +48,22 @@ impl Dashboard {
             }
         }
     }
-
-    // Card che riempie la cella e centra titolo + numero
-    fn kpi_card(ui: &mut Ui, title: &str, value: impl Into<String>, accent: Color32) {
-        let fill = if ui.visuals().dark_mode {
-            Color32::from_rgb(45, 45, 45)
-        } else {
-            Color32::WHITE
-        };
-
-        egui::Frame::none()
-            .fill(fill)
-            .rounding(Rounding::same(18.0))
-            .inner_margin(egui::Margin::symmetric(16.0, 14.0))
-            .show(ui, |ui| {
-                // forza il frame a occupare tutta la cella
-                let cell_size = ui.available_size();
-                ui.set_min_size(cell_size);
-
-                // area unica con layout centrato
-                ui.allocate_ui_with_layout(
-                    cell_size,
-                    egui::Layout::top_down_justified(egui::Align::Center),
-                    |ui| {
-                        // titolo
-                        let title_h = (cell_size.y * 0.22).clamp(18.0, 28.0);
-                        ui.add_space(2.0);
-                        ui.label(
-                            RichText::new(title)
-                                .size(title_h * 0.7)
-                                .color(Color32::from_gray(160)),
-                        );
-
-                        ui.add_space(6.0);
-
-                        // valore centrato
-                        let value_size = (cell_size.y * 0.38).clamp(32.0, 120.0);
-                        ui.with_layout(
-                            egui::Layout::centered_and_justified(egui::Direction::LeftToRight),
-                            |ui| {
-                                ui.label(
-                                    RichText::new(value.into())
-                                        .size(value_size)
-                                        .strong()
-                                        .color(accent),
-                                );
-                            },
-                        );
-
-                        ui.add_space(2.0);
-                    },
-                );
-            });
-    }
 }
 
 impl App for Dashboard {
     //Funzione chiamata continuamente dal runtime grafico
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+
         self.pump_channels();
 
-        // repaint periodico per il clock
-        if self.last_tick.elapsed() >= Duration::from_secs(1) {
-            self.now_utc = Utc::now();
-            self.last_tick = Instant::now();
+        // tick orologio
+        if self.last_tick.elapsed() >= std::time::Duration::from_secs(1) {
+            self.now_utc = chrono::Utc::now();
+            self.last_tick = std::time::Instant::now();
             ctx.request_repaint();
         }
 
+        // TOP BAR (riserva spazio in alto)
         egui::TopBottomPanel::top("top").show(ctx, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.heading("Ruggine: Dashboard");
@@ -126,60 +72,109 @@ impl App for Dashboard {
             });
         });
 
+        // CENTRAL: griglia 2×2 full-size, NO scroll, NO tagli
         egui::CentralPanel::default().show(ctx, |ui| {
-            // spaziatura uniforme (gap tra le celle)
-            let gap = 24.0;
-            ui.spacing_mut().item_spacing = Vec2::splat(gap);
+            // ---- parametri ----
+            let gap: f32 = 24.0; // spazio tra le card
+            // “epsilon” in punti che toglie 1–2 pixel reali ai bordi => niente clip
+            let ppp = ctx.pixels_per_point().max(1.0);
+            let epsilon: f32 = 2.0 / ppp; // ~2 px fisici
 
-            // griglia 2x2 responsive
-            StripBuilder::new(ui)
-                .sizes(Size::relative(0.45), 2) // <-- pre-alloca DUE righe
-                .vertical(|mut v| {
-                    // riga 1
-                    v.strip(|row| {
-                        row.sizes(Size::remainder(), 2).horizontal(|mut cells| {
-                            cells.cell(|ui| {
-                                Dashboard::kpi_card(
-                                    ui,
-                                    "Utenti online",
-                                    self.online_users.to_string(),
-                                    Color32::WHITE,
-                                );
+            // rettangolo disponibile del pannello e “shrink” anti-clip
+            let mut area: Rect = ui.available_rect_before_wrap();
+            area = area.shrink(epsilon); // toglie un filo su tutti i lati
+
+            // dimensioni cella 2×2 (uguali) usando tutta l’area meno i gap
+            let cols = 2;
+            let rows = 2;
+            let total_gap_w = gap * (cols - 1) as f32;
+            let total_gap_h = gap * (rows - 1) as f32;
+
+            let cell_w = ((area.width()  - total_gap_w) / cols as f32).floor();
+            let cell_h = ((area.height() - total_gap_h) / rows as f32).floor();
+
+            // punto di partenza (in alto a sinistra)
+            let mut y = area.min.y;
+
+            for r in 0..rows {
+                let mut x = area.min.x;
+                for c in 0..cols {
+                    let cell_rect = Rect::from_min_size(pos2(x, y), Vec2::new(cell_w, cell_h));
+                    ui.allocate_ui_at_rect(cell_rect, |ui| {
+                        use egui::{ Color32, RichText, Rounding};
+
+                        let rect = ui.max_rect();
+
+                        // --- sfondo arrotondato uniforme ---
+                        let radius = 16.0;
+                        let bg     = ui.visuals().widgets.inactive.bg_fill;
+                        let stroke = ui.visuals().widgets.noninteractive.bg_stroke;
+                        ui.painter().rect(rect, Rounding::same(radius), bg, stroke);
+
+                        // --- area interna con padding ---
+                        let inner = rect.shrink(16.0);
+                        ui.set_clip_rect(inner);
+
+                        // --- dati della card ---
+                        let (title, value) = match (r, c) {
+                            (0, 0) => ("Utenti online",     self.online_users.to_string()),
+                            (0, 1) => ("Gruppi creati",     self.groups_total.to_string()),
+                            (1, 0) => ("Utenti registrati", self.total_users.to_string()),
+                            (1, 1) => ("Gruppi attivi",     self.active_groups.to_string()),
+                            _ => ("", String::new()),
+                        };
+
+                        // --- font e dimensioni dinamiche ---
+                        let big_size = (inner.height() * 0.38).clamp(22.0, 96.0);
+                        let title_size = (inner.height() * 0.11).clamp(14.0, 22.0);
+
+                        // --- contenuto centrato ---
+                        ui.allocate_ui_at_rect(inner, |ui| {
+                            use egui::{vec2, FontId, Layout, Align};
+
+                            // font id
+                            let title_font = FontId::proportional(title_size);
+                            let value_font = FontId::proportional(big_size);
+
+                            // misura precisa delle due righe (senza wrapping)
+                            let (title_h, value_h) = ui.fonts(|f| {
+                                let t = f.layout_no_wrap(title.to_string(), title_font.clone(), ui.visuals().weak_text_color());
+                                let v = f.layout_no_wrap(value.clone(), value_font.clone(), Color32::WHITE);
+                                (t.size().y, v.size().y)
                             });
-                            cells.cell(|ui| {
-                                Dashboard::kpi_card(
-                                    ui,
-                                    "Gruppi creati",
-                                    self.groups_total.to_string(),
-                                    Color32::WHITE,
-                                );
+
+                            // spaziatura tra titolo e numero (puoi tenere la tua formula)
+                            let spacing = (inner.height() * 0.15).clamp(6.0, 28.0);
+
+                            // altezza totale del blocco titolo+spazio+numero
+                            let block_h = title_h + spacing + value_h;
+
+                            // rettangolo centrato verticalmente/orizzontalmente nella card
+                            let block_rect = egui::Rect::from_center_size(inner.center(), vec2(inner.width(), block_h));
+
+                            // disegna dentro al rettangolo centrato
+                            ui.allocate_ui_at_rect(block_rect, |ui| {
+                                ui.with_layout(Layout::top_down(Align::Center), |ui| {
+                                    ui.label(
+                                        RichText::new(title)
+                                            .size(title_size)
+                                            .color(Color32::WHITE),
+                                    );
+                                    ui.add_space(spacing);
+                                    ui.label(
+                                        RichText::new(&value)
+                                            .size(big_size)
+                                            .strong()
+                                            .color(Color32::WHITE),
+                                    );
+                                });
                             });
                         });
                     });
-
-                    // riga 2
-                    v.strip(|row| {
-                        row.sizes(Size::remainder(), 2).horizontal(|mut cells| {
-                            cells.cell(|ui| {
-                                Dashboard::kpi_card(
-                                    ui,
-                                    "Utenti registrati",
-                                    self.total_users.to_string(),
-                                    Color32::WHITE,
-                                );
-                            });
-                            cells.cell(|ui| {
-                                Dashboard::kpi_card(
-                                    ui,
-                                    "Gruppi attivi",
-                                    self.active_groups.to_string(),
-                                    Color32::WHITE,
-                                );
-                            });
-                        });
-                    });
-                });
-
+                    x += cell_w + gap;
+                }
+            y += cell_h + gap;
+            }
         });
     }
 }
@@ -219,10 +214,19 @@ pub fn spawn_ws_client(tx_ev: mpsc::Sender<AdminEvent>) {
 async fn main() -> eframe::Result<()> {
     let (tx_ev, rx_ev) = std::sync::mpsc::channel::<AdminEvent>();
     spawn_ws_client(tx_ev);
-    let opts = eframe::NativeOptions::default();
+
+     let native_options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_decorations(true)          // finestra con bordi/titlebar OS
+            .with_fullscreen(false)          // NON fullscreen (evita overlap con taskbar)
+            .with_maximized(true)            // massimizzata: Windows rispetta la taskbar
+            .with_inner_size(egui::vec2(1100.0, 750.0)), // dimensione iniziale se non max
+        ..Default::default()
+    };
+
     eframe::run_native(
         "Ruggine dashboard",
-        opts,
+        native_options,
         Box::new(move |_cc| Ok(Box::new(Dashboard::new(rx_ev)))),
     )
 }
