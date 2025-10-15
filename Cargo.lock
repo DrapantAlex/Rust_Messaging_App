@@ -998,6 +998,8 @@ name = "client"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "chrono",
+ "eframe 0.27.2",
  "futures-util",
  "protocol",
  "serde",
@@ -2266,22 +2268,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fdf242682df893b86f33a73828fb09ca4b2d3bb6cc95249707fc684d27484b91"
 dependencies = [
  "bitflags 2.9.4",
-]
-
-[[package]]
-name = "gui_client"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "chrono",
- "client",
- "eframe 0.27.2",
- "futures-util",
- "protocol",
- "tokio",
- "tokio-tungstenite",
- "tungstenite",
- "uuid",
 ]
 
 [[package]]

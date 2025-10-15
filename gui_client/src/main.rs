@@ -13,27 +13,7 @@ use tokio::spawn;
 use tokio::sync::mpsc;
 use uuid::Uuid;
 
-#[derive(Clone)]
-struct Message {
-    id_msg: String,
-    id_from: Uuid,
-    id_to: Uuid,
-    text: String,
-    timestamp: chrono::DateTime<chrono::Utc>,
-}
 
-//i parametri dell'app
-#[derive(Clone)]
-struct MyApp {
-    client: Option<ClientHandle>,
-    connected_users: HashSet<Uuid>,
-    selected_chat: Option<Uuid>, // una sorta di state come in react. cliccare su una chat lo fa cambiare, in modo tale che il pannello centrale sappia a che chat stiamo scrivendo
-    input_message: String,       // testo scritto dall'utente
-    messages: Vec<Message>,      // VETTORE DI MESSAGGI GENERALE SOLO PER IMPOSTARE LA GRAFICA.
-    creating_group: bool,        // stato per mostrare il popup
-    group_selected_users: HashSet<Uuid>,
-    group_name: String,
-}
 
 //valori di default per i parametri
 impl Default for MyApp {
@@ -672,11 +652,14 @@ fn chat_bubble(
 async fn main() -> eframe::Result<()> {
     let app = Arc::new(Mutex::new(MyApp::default()));
 
+    // Cloniamo il riferimento per il thread di connessione
+    let app_handle = Arc::clone(&app);
+
     // spawn tokio per connettere il client -> chiamo la funzione connect di client/lib
     {
         let app_clone = Arc::clone(&app);
         tokio::spawn(async move {
-            if let Ok(handle) = client::connect("ws://127.0.0.1:9001").await {
+            if let Ok(handle) = client::connect("ws://127.0.0.1:9001",app_handle).await {
                 println!("Connesso come {}", handle.id);
 
                 // assegna il client handle alla GUI
@@ -694,18 +677,18 @@ async fn main() -> eframe::Result<()> {
         "Ruggine", //TITOLO FINESTRA
         native_options,
         Box::new(move |cc| {
-            
             // Ottieni il contesto di egui
             let ctx = &cc.egui_ctx;
 
             // --- LA PARTE FONDAMENTALE ---
             // 1. Ottieni la Modalità Chiara (Light Visuals)
             let visuals = egui::Visuals::light();
-            
+
             // 2. Applica la Modalità Chiara al contesto di egui
             ctx.set_visuals(visuals);
             // -----------------------------
-            
-            Box::new(app.lock().unwrap().clone())}),
+
+            Box::new(app.lock().unwrap().clone())
+        }),
     )
 }
