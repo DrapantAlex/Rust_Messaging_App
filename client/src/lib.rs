@@ -403,7 +403,7 @@ impl eframe::App for MyApp {
                 self.connected_users = clients.clone();
             }
         }
-
+        println!("GUI thread MyApp ptr: {:p}", self);
         //pannello laterale
         egui::SidePanel::left("side_panel").show(ctx, |ui| {
             // CHIAMO COSì RENDER_SIDE_PANEL PERCHè CLIENT è UN OPTIONAL.
@@ -756,7 +756,7 @@ pub async fn connect(addr: &str, app_state: Arc<std::sync::Mutex<MyApp>>) -> Res
                             println!("[DM da {from}]: {text}");
                             let mut app_unlocked = app_state.lock().unwrap();
                             app_unlocked.add_message(CustomMessage::default());
-                            println!("{:?}",app_unlocked.messages);
+                            println!("Reader thread MyApp ptr: {:p}", &*app_unlocked);
                         }
                         Ok(S2C::GroupMsg { from, group, text }) => {
                             println!("[#{group} {from}]: {text}")
