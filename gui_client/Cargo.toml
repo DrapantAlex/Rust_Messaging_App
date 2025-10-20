@@ -1,5 +1,5 @@
 [package]
-name = "gui_prove"
+name = "gui_client"
 version = "0.1.0"
 edition = "2024"
 
@@ -13,4 +13,5 @@ tokio-tungstenite = "0.21"
 tungstenite = "0.21"
 futures-util = "0.3"
 anyhow = "1"  
+chrono = "0.4"
 

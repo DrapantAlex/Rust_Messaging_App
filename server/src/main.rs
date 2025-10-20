@@ -10,7 +10,14 @@ use uuid::Uuid; // libreria per generare id
 use hw_monitoring::CpuMonitor;
 
 mod server;
-use server::{ClientId, GroupId, JoinError, ServerState, Tx};
+use server::{ServerState, ClientId, GroupId, Tx, JoinError};
+
+mod hub;
+use hub::AdminHub;
+
+mod db;
+use db::DbPool; // Importa il tipo del Pool
+
 type Rx = mpsc::UnboundedReceiver<String>;
 
 #[tokio::main]
@@ -19,8 +26,30 @@ async fn main() {
     let listener = TcpListener::bind(&addr).await.unwrap();
     println!("Server WebSocket in ascolto su {}", addr);
 
+    // inizializzo il db
+    let db_url = "database1.sqlite";
+    let db_pool: DbPool = match db::initialize_db_pool(db_url).await {
+        Ok(pool) => {
+            println!("Connessione al database {} riuscita.", db_url);
+            pool
+        }
+        Err(e) => {
+            eprintln!("Errore critico durante l'inizializzazione del database: {}", e);
+            // Non possiamo avviare il server senza DB
+            return; 
+        }
+    };
+
     // clients hashMap: <Id,Sender>
-    let state: Arc<Mutex<ServerState>> = Arc::new(Mutex::new(ServerState::new()));
+    let state: Arc<Mutex<ServerState>> = Arc::new(Mutex::new(ServerState::new(db_pool)));
+
+    // Avvia canale con la gui
+    let admin = Arc::new(AdminHub::new(state.clone()));
+    let admin_ws = admin.clone();
+    tokio::spawn(async move {
+        // porta dedicata per la GUI admin
+        let _ = admin_ws.spawn_ws("127.0.0.1:9002").await;
+    });
 
     // start the monitoring of the CPU
     let cpu_monitor = CpuMonitor::new("server");
@@ -32,6 +61,7 @@ async fn main() {
     gli viene restituito un TcpStream*/
     while let Ok((stream, _)) = listener.accept().await {
         let state_accept = Arc::clone(&state);
+        let admin_hub = Arc::clone(&admin);
 
         // CREAZIONE THREAD PER UNA NUOVA CONNESSIONE
         tokio::spawn(async move {
@@ -53,6 +83,8 @@ async fn main() {
                 let mut st = state_accept.lock().await;
                 st.add_client(id, tx.clone());
             }
+            //Aggiornamento GUI server
+            admin_hub.publish().await;
 
             // Invia Welcome { id } in JSON
             let welcome = S2C::Welcome { id };
@@ -181,6 +213,7 @@ async fn main() {
                                 let _ = tx.send(payload.clone());
                             }
                         }
+                        _ => continue
                     }
                 }
                 {
@@ -190,6 +223,7 @@ async fn main() {
                     // Invio a tutti i client la lista broadcast aggiornata
                     st.broadcast_client_list();
                 }
+                admin_hub.publish().await;
             });
 
             // Se uno dei due task termina, ferma anche l’altro

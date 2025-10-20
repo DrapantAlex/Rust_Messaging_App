@@ -1,7 +1,6 @@
 # ./Cargo.toml (root)
 [workspace]
-resolver = "3"
-members = ["client", "server", "protocol","gui_prove", "hw-monitoring"]
+members = ["client", "server", "protocol", "GUI_Server", "protocol_gui_server", "hw-monitoiring"]
 
 # Facoltativo: dipendenze condivise per tutti i membri
 [workspace.dependencies]
@@ -14,5 +13,3 @@ tungstenite = "0.21"
 url = "2"
 uuid = { version = "1", features = ["v4", "macro-diagnostics", "serde"] }
 anyhow = "1"
-sysinfo = "0.30"
-chrono = "0.4"
