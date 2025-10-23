@@ -11,7 +11,7 @@ pub enum ClientToServer {
     Join { group: Uuid },
     Leave { group: Uuid },
     GroupMsg { group: Uuid, text: String },
-    MakeGroup {group_name: String, group_members: Vec<Uuid> }
+    CreateGroup {name: String, members: Vec<Uuid> }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -19,6 +19,7 @@ pub enum ClientToServer {
 pub enum ServerToClient {
     Welcome { id: Uuid },
     Dm { from: Uuid, text: String },
+    GroupCreated {id:Uuid, name:String, members: Vec<Uuid>},
     GroupMsg { from: Uuid, group: Uuid, text: String },
     UpdateLstClient { list: HashSet<Uuid>},
     Sys { text: String },
