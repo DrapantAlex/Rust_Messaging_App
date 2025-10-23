@@ -1,6 +1,6 @@
 use chrono::{DateTime, Utc};
 use client2::*; // importa da lib.rs
-use eframe::egui::{self, Margin, TopBottomPanel};
+use eframe::egui::{self, Id, Margin, TopBottomPanel};
 use egui::{Align, Button, Checkbox, Color32, Frame, RichText, TextEdit, Vec2, Window};
 use protocol::{ClientToServer as C2S, ServerToClient as S2C};
 use std::sync::{Arc, Mutex};
@@ -72,6 +72,7 @@ impl eframe::App for Ruggine {
                 });
             }
         });
+        ctx.request_repaint();
     }
 }
 
@@ -230,8 +231,6 @@ fn render_selected_chat(
             render_messages(ui, other_id, &state.messages, &client.id);
         });
 
-    
-
     ui.add_space(4.0);
 
     // Pannello fisso in basso per la casella di testo
@@ -242,9 +241,12 @@ fn render_selected_chat(
             let button_width = 80.0;
             let text_width = total_width - button_width - 8.0;
 
+            let text_edit_id = egui::Id::new("message_input"); // di base inutile, serve solo per dare un id al textedit e rimettere il focus dopo aver premuto il tasto invio
+
             let text_edit = TextEdit::singleline(&mut state.input_message)
                 .hint_text("Scrivi un messaggio...")
-                .desired_width(text_width);
+                .desired_width(text_width)
+                .id(text_edit_id);
 
             let response = ui.add_sized(Vec2::new(text_width, 30.0), text_edit);
 
@@ -253,18 +255,18 @@ fn render_selected_chat(
                 .clicked()
                 && !state.input_message.is_empty()
             {
-                invia_messaggio(state, client, other_id);
+                invia_messaggio(state, client, other_id,text_edit_id,ui);
             }
 
             // Invio con tasto Enter
             if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                invia_messaggio(state, client, other_id);
+                invia_messaggio(state, client, other_id,text_edit_id,ui);
             }
         });
     });
 }
 
-fn invia_messaggio(state: &mut AppState, client: &ClientHandle, other_id: &Uuid) {
+fn invia_messaggio(state: &mut AppState, client: &ClientHandle, other_id: &Uuid,text_edit_id:Id, ui: &mut egui::Ui) {
     println!("Messaggio inviato: {} a: {}", state.input_message, other_id);
 
     state.messages.push(CustomMessage {
@@ -282,6 +284,7 @@ fn invia_messaggio(state: &mut AppState, client: &ClientHandle, other_id: &Uuid)
     }
 
     state.input_message.clear();
+    ui.memory_mut(|mem| mem.request_focus(text_edit_id));
 }
 
 fn render_chat_header(ui: &mut egui::Ui, id: &Uuid) {
@@ -309,12 +312,7 @@ fn render_chat_header(ui: &mut egui::Ui, id: &Uuid) {
         });
 }
 
-fn render_messages(
-    ui: &mut egui::Ui,
-    chat_id: &Uuid,
-    messages: &Vec<CustomMessage>,
-    my_id: &Uuid,
-) {
+fn render_messages(ui: &mut egui::Ui, chat_id: &Uuid, messages: &Vec<CustomMessage>, my_id: &Uuid) {
     // QUESTA SEZIONE POI ANDRà CAMBIATA QUANDO MODIFICHERò IL VETTORE MESSAGES CON UNA MAPPA
     for msg in messages {
         if (msg.sender == *my_id && msg.receiver == *chat_id)
