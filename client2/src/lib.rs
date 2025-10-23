@@ -125,6 +125,7 @@ pub async fn connect(addr: &str, app_state: Arc<std::sync::Mutex<AppState>>) -> 
                             *clients = list.into_iter().collect();
                             println!("Lista aggiornata: {:?}", clients);
                         }
+                        _ => continue, // TODO: aggiungere GroupCreated
                         Err(e) => println!("<< {txt} (non-JSON: {e})"),
                     }
                 }
