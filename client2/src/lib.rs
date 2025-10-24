@@ -24,21 +24,37 @@ pub struct ClientHandle {
     pub all_clients: Arc<Mutex<HashSet<Uuid>>>,
 }
 
+#[derive(Debug, Clone)]
+pub struct Group {
+    pub id: Uuid,
+    pub name: String,
+    pub members: Vec<Uuid>,
+}
+
 pub struct AppState {
-    pub client: Option<ClientHandle>,
+    //CHAT DIRETTE
     pub connected_users: HashSet<Uuid>,
-    pub selected_chat: Option<Uuid>,
-    pub input_message: String,
+    pub selected_chat: Option<ChatTarget>, //ChatTarget = Enum per selezionare DM/Gruppo
+    //GESTIONE GRUPPI
+    pub groups: HashMap<Uuid, Group>,
+    //MESSAGGI
     pub messages: Vec<CustomMessage>,
+    //GESTIONE UI
+    pub input_message: String,
     pub creating_group: bool,
     pub group_selected_users: HashSet<Uuid>,
     pub group_name: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChatTarget {
+    DirectMessage(Uuid),
+    Group(Uuid),
+}
+
 impl Default for AppState {
     fn default() -> Self {
         Self {
-            client: None,
             connected_users: HashSet::new(),
             selected_chat: None,
             input_message: String::new(),
@@ -46,6 +62,7 @@ impl Default for AppState {
             creating_group: false,
             group_selected_users: HashSet::new(),
             group_name: String::new(),
+            groups: HashMap::new(),
         }
     }
 }
@@ -56,7 +73,10 @@ impl AppState {
     }
 }
 
-pub async fn connect(addr: &str, app_state: Arc<std::sync::Mutex<AppState>>) -> Result<ClientHandle> {
+pub async fn connect(
+    addr: &str,
+    app_state: Arc<std::sync::Mutex<AppState>>,
+) -> Result<ClientHandle> {
     let (ws_stream, _resp) = connect_async(addr).await?;
     println!("Connesso al server");
 
@@ -96,7 +116,7 @@ pub async fn connect(addr: &str, app_state: Arc<std::sync::Mutex<AppState>>) -> 
         }
     };
 
-    let my_id_for_reader = my_id; 
+    let my_id_for_reader = my_id;
     // reader task
     tokio::spawn(async move {
         while let Some(msg) = read.next().await {
@@ -106,16 +126,23 @@ pub async fn connect(addr: &str, app_state: Arc<std::sync::Mutex<AppState>>) -> 
                         Ok(S2C::Dm { from, text }) => {
                             println!("[DM da {from}]: {text}");
                             let mut app_unlocked = app_state.lock().unwrap();
-                            app_unlocked.add_message(CustomMessage{
-                                sender:from,
+                            app_unlocked.add_message(CustomMessage {
+                                sender: from,
                                 content: text,
-                                timestamp:chrono::Utc::now(),
-                                receiver: my_id_for_reader
+                                timestamp: chrono::Utc::now(),
+                                receiver: my_id_for_reader,
                             });
                             println!("Reader thread MyApp ptr: {:p}", &*app_unlocked);
                         }
                         Ok(S2C::GroupMsg { from, group, text }) => {
-                            println!("[#{group} {from}]: {text}")
+                            println!("[GRUPPO {group}] {from}: {text}");
+                            let mut app = app_state.lock().unwrap();
+                            app.messages.push(CustomMessage {
+                                sender: from,
+                                content: text,
+                                receiver: group,
+                                timestamp: chrono::Utc::now(),
+                            });
                         }
                         Ok(S2C::Sys { text }) => println!("[SYS] {text}"),
                         Ok(S2C::Err { text }) => eprintln!("[ERR] {text}"),
@@ -125,7 +152,13 @@ pub async fn connect(addr: &str, app_state: Arc<std::sync::Mutex<AppState>>) -> 
                             *clients = list.into_iter().collect();
                             println!("Lista aggiornata: {:?}", clients);
                         }
-                        _ => continue, // TODO: aggiungere GroupCreated
+                        Ok(S2C::GroupCreated { id, name, members }) => {
+                            let mut app = app_state.lock().unwrap();
+                            //aggiungo gruppo alla lista di gruppi
+                            app.groups.insert(id, Group { id, name, members });
+                            // Seleziono automaticamente il nuovo gruppo
+                            app.selected_chat = Some(ChatTarget::Group(id));
+                        }
                         Err(e) => println!("<< {txt} (non-JSON: {e})"),
                     }
                 }
@@ -144,4 +177,3 @@ pub async fn connect(addr: &str, app_state: Arc<std::sync::Mutex<AppState>>) -> 
         all_clients,
     })
 }
-
