@@ -15,7 +15,7 @@ pub struct CustomMessage {
     pub sender: Uuid,
     pub content: String,
     pub receiver: Uuid,
-    pub timestamp: chrono::DateTime<chrono::Utc>,
+    pub timestamp: chrono::DateTime<chrono::Local>,
 }
 
 pub struct ClientHandle {
@@ -129,7 +129,7 @@ pub async fn connect(
                             app_unlocked.add_message(CustomMessage {
                                 sender: from,
                                 content: text,
-                                timestamp: chrono::Utc::now(),
+                                timestamp: chrono::Local::now(),
                                 receiver: my_id_for_reader,
                             });
                             println!("Reader thread MyApp ptr: {:p}", &*app_unlocked);
@@ -141,7 +141,7 @@ pub async fn connect(
                                 sender: from,
                                 content: text,
                                 receiver: group,
-                                timestamp: chrono::Utc::now(),
+                                timestamp: chrono::Local::now(),
                             });
                         }
                         Ok(S2C::Sys { text }) => println!("[SYS] {text}"),
