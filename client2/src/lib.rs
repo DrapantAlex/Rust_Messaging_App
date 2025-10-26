@@ -153,11 +153,18 @@ pub async fn connect(
                             println!("Lista aggiornata: {:?}", clients);
                         }
                         Ok(S2C::GroupCreated { id, name, members }) => {
+                            println!("GRUPPO CREATO: {}",name);
                             let mut app = app_state.lock().unwrap();
                             //aggiungo gruppo alla lista di gruppi
                             app.groups.insert(id, Group { id, name, members });
-                            // Seleziono automaticamente il nuovo gruppo
+                            // Seleziono automaticamente il nuovo gruppo -> solo per il creatore, infatti per la join no
                             app.selected_chat = Some(ChatTarget::Group(id));
+                        }
+                        Ok(S2C::Join {id,name,members}) => {
+                            println!("JOIN: nuovo gruppo {}",name);
+                            let mut app = app_state.lock().unwrap();
+                            //aggiungo gruppo alla lista di gruppi
+                            app.groups.insert(id, Group { id, name, members });
                         }
                         Err(e) => println!("<< {txt} (non-JSON: {e})"),
                     }

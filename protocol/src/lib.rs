@@ -20,6 +20,7 @@ pub enum ServerToClient {
     Welcome { id: Uuid },
     Dm { from: Uuid, text: String }, //AGGIUNGERE IL TIMESTAMP
     GroupCreated {id:Uuid, name:String, members: Vec<Uuid>},
+    Join {id:Uuid,name:String,members:Vec<Uuid>},
     GroupMsg { from: Uuid, group: Uuid, text: String }, //AGGIUNGERE IL TIMESTAMP
     UpdateLstClient { list: HashSet<Uuid>},
     Sys { text: String },
