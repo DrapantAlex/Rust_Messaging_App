@@ -285,7 +285,6 @@ fn render_dm_chat(
                 invia_messaggio(state, client, other_id, text_edit_id, ui);
             }
 
-
             //////////////////// INVIO CON ENTER (ma non con SHIFT+ENTER)
             let enter_pressed = ui.input(|i| i.key_pressed(egui::Key::Enter));
             let shift_held = ui.input(|i| i.modifiers.shift);
@@ -381,43 +380,47 @@ fn render_group_chat(
     ui.add_space(4.0);
 
     // Input
-    ui.horizontal(|ui| {
-        let total_width = ui.available_width();
-        let button_width = 80.0;
-        let text_width = total_width - button_width - 8.0;
+    TopBottomPanel::bottom("input_panel").show_inside(ui, |ui| {
+        ui.add_space(4.0);
 
-        let text_edit_id = egui::Id::new("group_message_input");
-        let text_edit = egui::TextEdit::singleline(&mut state.input_message)
-            .hint_text("Scrivi un messaggio al gruppo...")
-            .id(text_edit_id);
+        ui.horizontal(|ui| {
+            let total_width = ui.available_width();
+            let button_width = 80.0;
+            let text_width = total_width - button_width - 8.0;
 
-        let text_response = ui.add_sized(Vec2::new(text_width, 30.0), text_edit);
-        let button_clicked = ui
-            .add_sized(Vec2::new(button_width, 30.0), Button::new("Invia"))
-            .clicked();
+            let text_edit_id = egui::Id::new("group_message_input");
+            let text_edit = egui::TextEdit::singleline(&mut state.input_message)
+                .hint_text("Scrivi un messaggio al gruppo...")
+                .id(text_edit_id);
 
-        let enter_pressed =
-            text_response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            let text_response = ui.add_sized(Vec2::new(text_width, 30.0), text_edit);
+            let button_clicked = ui
+                .add_sized(Vec2::new(button_width, 30.0), Button::new("Invia"))
+                .clicked();
 
-        if (button_clicked || enter_pressed) && !state.input_message.is_empty() {
-            // Invia messaggio al gruppo
+            let enter_pressed =
+                text_response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
 
-            // COMMENTATA PERCHè IL MESSAGGIO VIENE AGGIUNTO QUANDO VIENE RICEVUTO, DATO CHE IL SERVER INOLTRA A TUTTI 
-            state.messages.push(CustomMessage {
-                sender: client.id,
-                receiver: *group_id,
-                content: state.input_message.clone(),
-                timestamp: chrono::Local::now(),
-            }); 
+            if (button_clicked || enter_pressed) && !state.input_message.is_empty() {
+                // Invia messaggio al gruppo
 
-            let _ = client.sender.send(C2S::GroupMsg {
-                group: *group_id,
-                text: state.input_message.clone(),
-            });
+                // COMMENTATA PERCHè IL MESSAGGIO VIENE AGGIUNTO QUANDO VIENE RICEVUTO, DATO CHE IL SERVER INOLTRA A TUTTI
+                state.messages.push(CustomMessage {
+                    sender: client.id,
+                    receiver: *group_id,
+                    content: state.input_message.clone(),
+                    timestamp: chrono::Local::now(),
+                });
 
-            state.input_message.clear();
-            ui.memory_mut(|mem| mem.request_focus(text_edit_id));
-        }
+                let _ = client.sender.send(C2S::GroupMsg {
+                    group: *group_id,
+                    text: state.input_message.clone(),
+                });
+
+                state.input_message.clear();
+                ui.memory_mut(|mem| mem.request_focus(text_edit_id));
+            }
+        });
     });
 }
 
@@ -544,8 +547,13 @@ fn main() {
     let native_options = eframe::NativeOptions::default();
 
     let _ = eframe::run_native(
-        "Chat Client",
+        "Ruggine",
         native_options,
-        Box::new(move |cc| Box::new(Ruggine::new(cc, handle)) as Box<dyn eframe::App>),
+        Box::new(move |cc| {
+            // Forza la modalità light
+            cc.egui_ctx.set_visuals(egui::Visuals::light());
+            
+            Box::new(Ruggine::new(cc, handle)) as Box<dyn eframe::App>
+        }),
     );
 }
