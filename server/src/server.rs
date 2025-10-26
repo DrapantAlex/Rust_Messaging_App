@@ -18,14 +18,9 @@ pub enum ServerAction {
 }
 
 pub struct ServerState { 
-    // saranno gli utenti registrati attualmente connessi
     // sono diversi da quelli nel db: nel db TUTTI gli utenti autenticati
     clients: HashMap<ClientId, Tx>, // client -> canale verso il suo write_task (per poter inviare il messaggio al client)
-    groups:  HashMap<GroupId, HashSet<ClientId>>, // gruppo -> membri || utilizzo possibile cache ->
-    // usiamo quando un utente manda un messaggio per un gruppo, cosi non interrogo il db ogni volta
-    // per ricevere la lista degli id collegati
-    // nel caso implementassimo le modifiche degli utenti di un gruppo
-    // quando inserisco un utente ad un gruppo elimino la entry di quel gruppo da dalla mappa  
+    groups:  HashMap<GroupId, HashSet<ClientId>>, // gruppo -> membri 
     db:  DbPool
 }
 
@@ -69,15 +64,33 @@ impl ServerState {
         }
     }
 
-    fn handle_join_group(&mut self, client_id: ClientId, group_id: GroupId) -> ServerAction {
-        if let Some(members) = self.groups.get_mut(&group_id) {
-            members.insert(client_id);
-            //l'operazione è "silenziosa"
-            ServerAction::DoNothing
-        } else {
-            self.send_error_to(client_id, format!("Gruppo {} inesistente", group_id))
-        }
-    }
+fn handle_create_group(&mut self, creator_id: ClientId, name: String, members: Vec<ClientId>) -> ServerAction {
+    let new_group_id = GroupId::new_v4();
+
+    let mut final_member_set: HashSet<ClientId> = members.into_iter().collect();
+    final_member_set.insert(creator_id);
+
+    // 3. Salva il nuovo gruppo nello stato del server.
+    //    Cloniamo il set perché ci servirà ancora per trovare i destinatari.
+    self.groups.insert(new_group_id, final_member_set.clone());
+    println!("Gruppo '{}' ({}) creato da {}", name, new_group_id, creator_id);
+
+    let final_members_vec: Vec<ClientId> = final_member_set.iter().cloned().collect();
+    
+    let payload = serde_json::to_string(&S2C::GroupCreated {
+        id: new_group_id,
+        name, // `name` viene mosso qui
+        members: final_members_vec, // `final_members_vec` viene mosso qui
+    }).unwrap();
+
+    //Raccoglie i canali di comunicazione (Tx) di tutti i membri che sono attualmente connessi al server. Usiamo `final_member_set` per questo.
+    let targets = final_member_set
+        .iter()
+        .filter_map(|cid| self.clients.get(cid).cloned())
+        .collect::<Vec<_>>();
+    
+    ServerAction::SendTo(targets, payload)
+}
 
     fn handle_leave_group(&mut self, client_id: ClientId, group_id: GroupId) -> ServerAction {
         if let Some(members) = self.groups.get_mut(&group_id) {
@@ -156,9 +169,9 @@ pub async fn process_command(state: Arc<Mutex<ServerState>>, id: ClientId, cmd: 
         match cmd {
             C2S::Broadcast { text }       => st.handle_broadcast(text),
             C2S::Dm { to, text }          => st.handle_dm(id, to, text),
-            C2S::Join { group }           => st.handle_join_group(id, group),
             C2S::Leave { group }          => st.handle_leave_group(id, group),
             C2S::GroupMsg { group, text } => st.handle_group_msg(id, group, text),
+            C2S::CreateGroup { id_creator, name, members} => st.handle_create_group(id_creator, name, members),
             // Gestire eventuali altri comandi 
             _ => ServerAction::DoNothing,
         }

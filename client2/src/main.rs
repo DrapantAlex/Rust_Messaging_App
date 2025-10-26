@@ -200,6 +200,7 @@ fn render_side_panel(
                                     state.group_selected_users
                                 );
                                 let _ = client.sender.send(C2S::CreateGroup {
+                                    id_creator: client.id,
                                     name: state.group_name.clone(),
                                     members: state.group_selected_users.iter().copied().collect(),
                                 });

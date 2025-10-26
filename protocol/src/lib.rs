@@ -11,7 +11,7 @@ pub enum ClientToServer {
     Join { group: Uuid },
     Leave { group: Uuid },
     GroupMsg { group: Uuid, text: String }, //AGGIUNGERE IL TIMESTAMP
-    CreateGroup {name: String, members: Vec<Uuid> }
+    CreateGroup {id_creator: Uuid, name: String, members: Vec<Uuid> }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
