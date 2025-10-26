@@ -115,6 +115,7 @@ fn handle_create_group(&mut self, creator_id: ClientId, name: String, members: V
         let members = self.groups.get(&group).unwrap(); 
         
         let targets = members.iter()
+            .filter(|&&cid| cid != from)
             .filter_map(|cid| self.clients.get(cid).cloned())
             .collect();
 

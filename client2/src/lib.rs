@@ -132,7 +132,7 @@ pub async fn connect(
                                 timestamp: chrono::Local::now(),
                                 receiver: my_id_for_reader,
                             });
-                            println!("Reader thread MyApp ptr: {:p}", &*app_unlocked);
+                            //println!("Reader thread MyApp ptr: {:p}", &*app_unlocked);
                         }
                         Ok(S2C::GroupMsg { from, group, text }) => {
                             println!("[GRUPPO {group}] {from}: {text}");

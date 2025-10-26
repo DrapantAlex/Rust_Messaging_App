@@ -351,7 +351,7 @@ fn render_group_chat(
         .max_height(messages_height)
         .stick_to_bottom(true)
         .show(ui, |ui| {
-            // ✅ Filtra solo messaggi di questo gruppo
+            // Filtra solo messaggi di questo gruppo
             for msg in &state.messages {
                 if msg.receiver == *group_id {
                     let is_me = msg.sender == client.id;
@@ -400,13 +400,15 @@ fn render_group_chat(
             text_response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
 
         if (button_clicked || enter_pressed) && !state.input_message.is_empty() {
-            // ✅ Invia messaggio al gruppo
+            // Invia messaggio al gruppo
+
+            // COMMENTATA PERCHè IL MESSAGGIO VIENE AGGIUNTO QUANDO VIENE RICEVUTO, DATO CHE IL SERVER INOLTRA A TUTTI 
             state.messages.push(CustomMessage {
                 sender: client.id,
                 receiver: *group_id,
                 content: state.input_message.clone(),
                 timestamp: chrono::Local::now(),
-            });
+            }); 
 
             let _ = client.sender.send(C2S::GroupMsg {
                 group: *group_id,
