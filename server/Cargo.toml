@@ -14,4 +14,5 @@ futures-util = { workspace = true }
 tokio-tungstenite = { workspace = true }
 tungstenite = { workspace = true }
 sqlx = { version = "0.7", features = ["runtime-tokio", "sqlite", "uuid"] }
+chrono = { version = "0.4", features = ["serde"] }
 

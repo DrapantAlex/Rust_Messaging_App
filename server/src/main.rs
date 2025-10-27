@@ -26,7 +26,7 @@ async fn main() {
     println!("Server WebSocket in ascolto su {}", addr);
 
     // inizializzo il db
-    let db_url = "database1.sqlite";
+    let db_url = "./src/database1.sqlite";
     let db_pool: DbPool = match db::initialize_db_pool(db_url).await {
         Ok(pool) => {
             println!("Connessione al database {} riuscita.", db_url);
