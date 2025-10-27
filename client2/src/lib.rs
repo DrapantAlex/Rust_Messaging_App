@@ -97,7 +97,7 @@ impl AppState {
     fn generate_color_by_index(index: usize) -> egui::Color32 {
         // Distribuisci i colori uniformemente sul cerchio cromatico
         let hue = (index as f32 * 137.5) % 360.0; // Golden angle per distribuzione uniforme
-        let saturation = 0.65;
+        let saturation = 0.45;
         let lightness = 0.65;
         
         Self::hsl_to_rgb(hue, saturation, lightness)
