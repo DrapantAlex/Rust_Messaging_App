@@ -3,7 +3,10 @@ use client2::*; // importa da lib.rs
 use eframe::egui::{self, Id, Margin, TopBottomPanel};
 use egui::{Align, Button, Checkbox, Color32, Frame, RichText, TextEdit, Vec2, Window};
 use protocol::{ClientToServer as C2S, ServerToClient as S2C};
-use std::{collections::HashMap, sync::{Arc, Mutex}};
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex},
+};
 use uuid::Uuid;
 
 struct Ruggine {
@@ -350,18 +353,18 @@ fn render_group_chat(
         .max_height(messages_height)
         .stick_to_bottom(true)
         .show(ui, |ui| {
-
-            let user_colors: HashMap<ClientId, Color32> = state.messages
-            .iter()
-            .filter(|msg| msg.receiver == *group_id)
-            .map(|msg| msg.sender)
-            .collect::<std::collections::HashSet<_>>()
-            .into_iter()
-            .map(|sender_id| {
-                let color = state.get_user_color_in_group(*group_id, sender_id);
-                (sender_id, color)
-            })
-            .collect();
+            let user_colors: HashMap<ClientId, Color32> = state
+                .messages
+                .iter()
+                .filter(|msg| msg.receiver == *group_id)
+                .map(|msg| msg.sender)
+                .collect::<std::collections::HashSet<_>>()
+                .into_iter()
+                .map(|sender_id| {
+                    let color = state.get_user_color_in_group(*group_id, sender_id);
+                    (sender_id, color)
+                })
+                .collect();
 
             // Filtra solo messaggi di questo gruppo
             let mut prev_msg_sender = Uuid::nil();
@@ -377,6 +380,7 @@ fn render_group_chat(
                         } else {
                             // Mostra chi ha inviato nel gruppo
                             ui.vertical(|ui| {
+                                //etichetta del mittente solo se diverso dal precedente.
                                 if msg.sender != prev_msg_sender {
                                     ui.label(
                                         RichText::new(format!("{}", msg.sender))
@@ -384,11 +388,14 @@ fn render_group_chat(
                                             .color(Color32::GRAY),
                                     );
                                 }
-                                let color = user_colors
-                                    .get(&msg.sender)
-                                    .copied()
-                                    .unwrap_or(Color32::GRAY);
-                                chat_bubble_colored(ui, &msg.content, &msg.timestamp, color);
+                                // Chat bubble in orizzontale (anche il timestamp)
+                                ui.horizontal(|ui| {
+                                    let color = user_colors
+                                        .get(&msg.sender)
+                                        .copied()
+                                        .unwrap_or(Color32::GRAY);
+                                    chat_bubble_colored(ui, &msg.content, &msg.timestamp, color);
+                                });
                             });
                         }
                     });
