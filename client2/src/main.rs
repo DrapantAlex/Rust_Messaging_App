@@ -3,7 +3,7 @@ use client2::*; // importa da lib.rs
 use eframe::egui::{self, Id, Margin, TopBottomPanel};
 use egui::{Align, Button, Checkbox, Color32, Frame, RichText, TextEdit, Vec2, Window};
 use protocol::{ClientToServer as C2S, ServerToClient as S2C};
-use std::sync::{Arc, Mutex};
+use std::{collections::HashMap, sync::{Arc, Mutex}};
 use uuid::Uuid;
 
 struct Ruggine {
@@ -350,7 +350,21 @@ fn render_group_chat(
         .max_height(messages_height)
         .stick_to_bottom(true)
         .show(ui, |ui| {
+
+            let user_colors: HashMap<ClientId, Color32> = state.messages
+            .iter()
+            .filter(|msg| msg.receiver == *group_id)
+            .map(|msg| msg.sender)
+            .collect::<std::collections::HashSet<_>>()
+            .into_iter()
+            .map(|sender_id| {
+                let color = state.get_user_color_in_group(*group_id, sender_id);
+                (sender_id, color)
+            })
+            .collect();
+
             // Filtra solo messaggi di questo gruppo
+            let mut prev_msg_sender = Uuid::nil();
             for msg in &state.messages {
                 if msg.receiver == *group_id {
                     let is_me = msg.sender == client.id;
@@ -363,17 +377,24 @@ fn render_group_chat(
                         } else {
                             // Mostra chi ha inviato nel gruppo
                             ui.vertical(|ui| {
-                                ui.label(
-                                    RichText::new(format!("{}", msg.sender))
-                                        .size(10.0)
-                                        .color(Color32::GRAY),
-                                );
-                                chat_bubble(ui, &msg.content, &msg.timestamp, false);
+                                if msg.sender != prev_msg_sender {
+                                    ui.label(
+                                        RichText::new(format!("{}", msg.sender))
+                                            .size(10.0)
+                                            .color(Color32::GRAY),
+                                    );
+                                }
+                                let color = user_colors
+                                    .get(&msg.sender)
+                                    .copied()
+                                    .unwrap_or(Color32::GRAY);
+                                chat_bubble_colored(ui, &msg.content, &msg.timestamp, color);
                             });
                         }
                     });
                     ui.add_space(3.0);
                 }
+                prev_msg_sender = msg.sender.clone();
             }
         });
 
@@ -540,6 +561,43 @@ fn chat_bubble(
     }
 }
 
+fn chat_bubble_colored(
+    ui: &mut egui::Ui,
+    text: &str,
+    timestamp: &chrono::DateTime<chrono::Local>,
+    color: egui::Color32,
+) {
+    let bg = color;
+
+    let text_color = Color32::BLACK;
+
+    let max_width = ui.available_width() * 0.7;
+
+    let response = Frame::none()
+        .fill(bg)
+        .rounding(egui::Rounding::same(8.0))
+        .inner_margin(egui::Margin::symmetric(8.0, 6.0))
+        .show(ui, |ui| {
+            ui.set_max_width(max_width);
+            // DEVO SCRIVERE COSì PER AVERE LA BUBBLE DI DIMENSIONE MAX FISSA
+            ui.add(
+                egui::Label::new(egui::RichText::new(text).color(text_color).size(14.0)).wrap(true),
+            );
+        })
+        .response; // response serve per fare l'hover
+
+    if response.hovered() {
+        ui.horizontal_centered(|ui| {
+            //QUESTO SERVE PER AVERE IL TIMESTAMP SEMPRE ALLINEATO ALLA BUBBLE
+            ui.label(
+                egui::RichText::new(timestamp.format("%H:%M").to_string())
+                    .color(Color32::GRAY)
+                    .size(11.0),
+            );
+        });
+    }
+}
+
 fn main() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let handle = rt.handle().clone();
@@ -552,7 +610,7 @@ fn main() {
         Box::new(move |cc| {
             // Forza la modalità light
             cc.egui_ctx.set_visuals(egui::Visuals::light());
-            
+
             Box::new(Ruggine::new(cc, handle)) as Box<dyn eframe::App>
         }),
     );
