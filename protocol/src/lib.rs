@@ -11,7 +11,8 @@ pub enum ClientToServer {
     Join { group: Uuid },
     Leave { group: Uuid },
     GroupMsg { group: Uuid, text: String }, //AGGIUNGERE IL TIMESTAMP
-    CreateGroup {id_creator: Uuid, name: String, members: Vec<Uuid> }
+    CreateGroup {id_creator: Uuid, name: String, members: Vec<Uuid> },
+    Login { username: String, password: String },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -23,6 +24,8 @@ pub enum ServerToClient {
     Join {id:Uuid,name:String,members:Vec<Uuid>},
     GroupMsg { from: Uuid, group: Uuid, text: String }, //AGGIUNGERE IL TIMESTAMP
     UpdateLstClient { list: HashSet<Uuid>},
+    LoginSuccess { user_id: Uuid, username: String },
+    LoginFailed { reason: String },
     Sys { text: String },
     Err { text: String },
 }

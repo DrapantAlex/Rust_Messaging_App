@@ -42,6 +42,7 @@ impl Ruggine {
 
 impl eframe::App for Ruggine {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        // aggiorna la lista di utenti connessi (solo se autenticato)
         if let Ok(handle_guard) = self.client_handle.try_lock() {
             if let Some(client) = handle_guard.as_ref() {
                 if let Ok(clients) = client.all_clients.try_lock() {
@@ -54,27 +55,35 @@ impl eframe::App for Ruggine {
         let mut state = self.state.lock().unwrap();
         let client_guard = self.client_handle.lock().unwrap();
 
-        //println!("GUI thread MyApp ptr: {:p}", self);
-        //pannello laterale
-        egui::SidePanel::left("side_panel").show(ctx, |ui| {
-            // CHIAMO COSì RENDER_SIDE_PANEL PERCHè CLIENT è UN OPTIONAL.
-            // UPDATE VIENE CHIAMATA IN CONTINUAZIONE QUINDI SE NON MI ACCERTO PRIMA CHE CLIENT CONTENGA UN VALORE, VA IN PANIC
-            //if let Some(client) = &self.client {          // non serve più fare il controll su client perchè viene fatto internamente
-            render_side_panel(ui, &mut *state, client_guard.as_ref());
-            //}
-        });
-
-        // pannello centrale
-        egui::CentralPanel::default().show(ctx, |ui| {
-            if let Some(client) = client_guard.as_ref() {
-                render_central_panel(ui, &mut *state, client);
-            } else {
-                ui.vertical_centered(|ui| {
-                    ui.add_space(100.0);
-                    ui.label("Connessione in corso.");
+        // Controlla lo stato di autenticazione
+        match &state.auth_state {
+            AuthState::NotAuthenticated | AuthState::Authenticating => {
+                // Mostra solo la schermata di login
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    render_login_screen(ui, &mut *state, client_guard.as_ref());
                 });
             }
-        });
+            AuthState::Authenticated { .. } => {
+                // Mostra l'interfaccia normale della chat
+
+                // Pannello laterale
+                egui::SidePanel::left("side_panel").show(ctx, |ui| {
+                    render_side_panel(ui, &mut *state, client_guard.as_ref());
+                });
+
+                // Pannello centrale
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    if let Some(client) = client_guard.as_ref() {
+                        render_central_panel(ui, &mut *state, client);
+                    } else {
+                        ui.vertical_centered(|ui| {
+                            ui.add_space(100.0);
+                            ui.label("Connessione in corso.");
+                        });
+                    }
+                });
+            }
+        }
         ctx.request_repaint();
     }
 }
@@ -632,6 +641,127 @@ fn chat_bubble_colored(
             );
         });
     }
+}
+
+fn render_login_screen(ui: &mut egui::Ui, state: &mut AppState, client: Option<&ClientHandle>) {
+    ui.vertical_centered(|ui| {
+        ui.add_space(50.0);
+
+        ui.heading("Login");
+        ui.add_space(30.0);
+
+        // Username input
+        ui.horizontal(|ui| {
+            let available_width = ui.available_width();
+            let field_width = 300.0; // Larghezza desiderata per il campo
+            let spacing = (available_width - field_width) / 2.0;
+
+            ui.add_space(spacing.max(0.0));
+
+            ui.label("Username:");
+            ui.add_space(10.0);
+            let username_response = ui.add_sized(
+                egui::vec2(200.0, 20.0),
+                egui::TextEdit::singleline(&mut state.username_input),
+            );
+
+            /* // Focus automatico sul campo username
+            if state.auth_state == AuthState::NotAuthenticated && state.username_input.is_empty() {
+                username_response.request_focus();
+            } */
+        });
+
+        ui.add_space(10.0);
+
+        // Password input
+        ui.horizontal(|ui| {
+            let available_width = ui.available_width();
+            let field_width = 300.0;
+            let spacing = (available_width - field_width) / 2.0;
+
+            ui.add_space(spacing.max(0.0));
+
+            ui.label("Password:");
+            ui.add_space(10.0);
+            let password_response = ui.add_sized(
+                egui::vec2(200.0, 20.0),
+                egui::TextEdit::singleline(&mut state.password_input).password(true),
+            );
+
+            // tasto Enter per fare login
+            if let Some(client) = client {
+                if password_response.lost_focus()
+                    && ui.input(|i| i.key_pressed(egui::Key::Enter))
+                    && !state.username_input.is_empty()
+                    && !state.password_input.is_empty()
+                {
+                    state.auth_state = AuthState::Authenticating;
+                    state.login_error = None;
+                    let _ = client.sender.send(C2S::Login {
+                        username: state.username_input.clone(),
+                        password: state.password_input.clone(),
+                    });
+                }
+            }
+        });
+
+        ui.add_space(20.0);
+
+        // Mostra errori se presenti
+        if let Some(error) = &state.login_error {
+            ui.colored_label(egui::Color32::RED, format!("{}", error));
+            ui.add_space(10.0);
+        }
+
+        // Login button
+        let login_enabled = !state.username_input.is_empty()
+            && !state.password_input.is_empty()
+            && state.auth_state != AuthState::Authenticating
+            && client.is_some();
+
+        if ui
+            .add_enabled(
+                login_enabled,
+                egui::Button::new("Accedi").min_size(egui::vec2(100.0, 30.0)),
+            )
+            .clicked()
+        {
+            if let Some(client) = client {
+                state.auth_state = AuthState::Authenticating;
+                state.login_error = None;
+
+                let _ = client.sender.send(C2S::Login {
+                    username: state.username_input.clone(),
+                    password: state.password_input.clone(),
+                });
+            }
+        }
+
+        // Mostra loading se sta autenticando
+        ui.horizontal(|ui| {
+            let available_width = ui.available_width();
+            let field_width = 300.0; // Larghezza desiderata per il campo
+            let spacing = (available_width - field_width) / 2.0;
+
+            ui.add_space(spacing.max(0.0));
+            if state.auth_state == AuthState::Authenticating {
+                ui.add_space(15.0);
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label("Autenticazione in corso...");
+                });
+            }
+        });
+
+        // Mostra messaggio se il client non è ancora connesso
+        if client.is_none() {
+            ui.add_space(15.0);
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label("Connessione al server in corso...");
+            });
+        }
+    });
 }
 
 fn main() {

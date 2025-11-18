@@ -34,6 +34,12 @@ pub struct Group {
 }
 
 pub struct AppState {
+    // AUTENTICAZIONE
+    pub auth_state: AuthState,
+    pub username_input: String,
+    pub password_input: String,
+    pub login_error: Option<String>,
+
     //CHAT DIRETTE
     pub connected_users: HashSet<Uuid>,
     pub selected_chat: Option<ChatTarget>, //ChatTarget = Enum per selezionare DM/Gruppo
@@ -50,6 +56,13 @@ pub struct AppState {
     pub group_user_colors: HashMap<GroupId, HashMap<ClientId, Color32>>, // per gestire i colori dei partecipanti a un gruppo
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub enum AuthState {
+    NotAuthenticated,
+    Authenticating,
+    Authenticated { user_id: Uuid, username: String },
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChatTarget {
     DirectMessage(Uuid),
@@ -59,6 +72,10 @@ pub enum ChatTarget {
 impl Default for AppState {
     fn default() -> Self {
         Self {
+            auth_state: AuthState::NotAuthenticated,
+            username_input: String::new(),
+            password_input: String::new(),
+            login_error: None,
             connected_users: HashSet::new(),
             selected_chat: None,
             input_message: String::new(),
@@ -230,6 +247,16 @@ pub async fn connect(
                             let mut app = app_state.lock().unwrap();
                             //aggiungo gruppo alla lista di gruppi
                             app.groups.insert(id, Group { id, name, members });
+                        }
+                        Ok(S2C::LoginSuccess { user_id, username }) => {
+                            let mut app = app_state.lock().unwrap();
+                            app.auth_state = AuthState::Authenticated { user_id, username };
+                            app.password_input.clear(); // Pulisci la password per sicurezza
+                        }
+                        Ok(S2C::LoginFailed { reason }) => {
+                            let mut app = app_state.lock().unwrap();
+                            app.auth_state = AuthState::NotAuthenticated;
+                            app.login_error = Some(reason);
                         }
                         Err(e) => println!("<< {txt} (non-JSON: {e})"),
                     }
