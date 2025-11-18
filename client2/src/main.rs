@@ -3,7 +3,10 @@ use client2::*; // importa da lib.rs
 use eframe::egui::{self, Id, Margin, TopBottomPanel};
 use egui::{Align, Button, Checkbox, Color32, Frame, RichText, TextEdit, Vec2, Window};
 use protocol::{ClientToServer as C2S, ServerToClient as S2C};
-use std::sync::{Arc, Mutex};
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex},
+};
 use uuid::Uuid;
 
 struct Ruggine {
@@ -84,20 +87,21 @@ fn render_side_panel(
 ) {
     ui.heading(RichText::new("Ruggine").strong().size(32.0));
     ui.separator();
-    ui.heading(egui::RichText::new("Le tue chat").strong().size(20.0));
 
-    // Scroll se ci sono molte chat
-    ui.vertical(|ui| {
-        // PARTE SCROLLABILE
-        egui::ScrollArea::vertical().show(ui, |ui| {
+    // Sezione Messaggi Diretti
+    ui.heading(egui::RichText::new("Chat Dirette").strong().size(18.0));
+    egui::ScrollArea::vertical()
+        .id_source("dm_scroll")
+        .max_height(200.0)
+        .show(ui, |ui| {
             if let Some(client) = client {
                 for id in &state.connected_users {
                     if id != &client.id {
-                        //unwrap sicuro perchè viene controllato che ci sia un client prima di chiamare sidePanel
-                        let is_selected = state.selected_chat.map_or(false, |sel| sel == *id);
+                        let is_selected =
+                            state.selected_chat == Some(ChatTarget::DirectMessage(*id));
 
-                        let mut button = Button::new(id.to_string())
-                            .min_size(Vec2::new(ui.available_width(), 70.0))
+                        let mut button = Button::new(format!("{}", id))
+                            .min_size(Vec2::new(ui.available_width(), 50.0))
                             .fill(Color32::WHITE);
 
                         if is_selected {
@@ -106,40 +110,63 @@ fn render_side_panel(
                         }
 
                         if ui.add(button).clicked() {
-                            state.selected_chat = Some(*id);
+                            state.selected_chat = Some(ChatTarget::DirectMessage(*id));
                         }
                     }
                 }
             }
         });
 
-        // SPAZIO PER SPINGERE IL RIQUADRO IN FONDO
-        ui.add_space(10.0);
+    ui.add_space(10.0);
+    ui.separator();
 
-        // Riquadro fisso in basso (esempio con un bottone o qualsiasi widget)
-        ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-            if let Some(client) = client {
-                egui::Frame::none()
-                    .stroke(egui::Stroke::new(2.0, egui::Color32::from_rgb(5, 94, 237))) // bordo
-                    .rounding(egui::Rounding::same(6.0)) // angoli arrotondati
-                    .inner_margin(egui::Margin::symmetric(8.0, 15.0))
-                    .show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        ui.label(format!("Il tuo id: {} ", client.id.to_string()));
-                    });
+    // Sezione Gruppi
+    ui.heading(egui::RichText::new("Gruppi").strong().size(18.0));
+    egui::ScrollArea::vertical()
+        .id_source("groups_scroll")
+        .max_height(200.0)
+        .show(ui, |ui| {
+            for (group_id, group) in &state.groups {
+                let is_selected = state.selected_chat == Some(ChatTarget::Group(*group_id));
 
-                let button_new_group = egui::Button::new(
-                    RichText::new("Nuovo Gruppo".to_string()).color(Color32::WHITE),
-                )
-                .min_size(egui::Vec2::new(ui.available_width(), 25.0))
-                .fill(Color32::from_rgb(5, 94, 237));
+                let mut button = Button::new(format!("{}", group.name))
+                    .min_size(Vec2::new(ui.available_width(), 50.0))
+                    .fill(Color32::from_gray(240));
 
-                if ui.add(button_new_group).clicked() {
-                    state.creating_group = true;
-                    state.group_selected_users.clear();
+                if is_selected {
+                    button = button.stroke(egui::Stroke::new(2.0, Color32::from_rgb(5, 94, 237)));
+                }
+
+                if ui.add(button).clicked() {
+                    state.selected_chat = Some(ChatTarget::Group(*group_id));
                 }
             }
         });
+
+    ui.add_space(10.0);
+
+    // Riquadro fisso in basso (esempio con un bottone o qualsiasi widget)
+    ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
+        if let Some(client) = client {
+            egui::Frame::none()
+                .stroke(egui::Stroke::new(2.0, egui::Color32::from_rgb(5, 94, 237))) // bordo
+                .rounding(egui::Rounding::same(6.0)) // angoli arrotondati
+                .inner_margin(egui::Margin::symmetric(8.0, 15.0))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.label(format!("Il tuo id: {} ", client.id.to_string()));
+                });
+
+            let button_new_group =
+                egui::Button::new(RichText::new("Nuovo Gruppo".to_string()).color(Color32::WHITE))
+                    .min_size(egui::Vec2::new(ui.available_width(), 25.0))
+                    .fill(Color32::from_rgb(5, 94, 237));
+
+            if ui.add(button_new_group).clicked() {
+                state.creating_group = true;
+                state.group_selected_users.clear();
+            }
+        }
     });
 
     // --- POPUP MODALE PER CREARE GRUPPO ---
@@ -175,8 +202,8 @@ fn render_side_panel(
                                     "Creazione gruppo con utenti: {:?}",
                                     state.group_selected_users
                                 );
-
                                 let _ = client.sender.send(C2S::CreateGroup {
+                                    id_creator: client.id,
                                     name: state.group_name.clone(),
                                     members: state.group_selected_users.iter().copied().collect(),
                                 });
@@ -195,22 +222,24 @@ fn render_side_panel(
 
 // Funzione per il pannello centrale
 fn render_central_panel(ui: &mut egui::Ui, state: &mut AppState, client: &ClientHandle) {
-    ui.vertical(|ui| match state.selected_chat {
-        Some(other_id) => {
-            render_selected_chat(ui, &other_id, state, client);
+    match state.selected_chat {
+        Some(ChatTarget::DirectMessage(user_id)) => {
+            render_dm_chat(ui, &user_id, state, client);
+        }
+        Some(ChatTarget::Group(group_id)) => {
+            render_group_chat(ui, &group_id, state, client);
         }
         None => {
             ui.vertical_centered(|ui| {
                 ui.add_space(100.0);
                 ui.heading("Nessuna chat selezionata");
-                ui.label("Seleziona una chat dal pannello a sinistra");
             });
         }
-    });
+    }
 }
 
 // cosa mostrare quando viene selezionata la chat (destinatario, messaggi vecchi, casella invio)
-fn render_selected_chat(
+fn render_dm_chat(
     ui: &mut egui::Ui,
     other_id: &Uuid, //ID of the DESTINATARIO
     state: &mut AppState,
@@ -221,7 +250,7 @@ fn render_selected_chat(
     ui.separator();
 
     let total_height = ui.available_height();
-    let input_height = 40.0; // spazio per casella + bottone
+    let input_height = 80.0; // spazio per casella + bottone
     let messages_height = total_height - input_height - 4.0; // 4 px margine
 
     egui::ScrollArea::vertical()
@@ -243,9 +272,10 @@ fn render_selected_chat(
 
             let text_edit_id = egui::Id::new("message_input"); // di base inutile, serve solo per dare un id al textedit e rimettere il focus dopo aver premuto il tasto invio
 
-            let text_edit = TextEdit::singleline(&mut state.input_message)
+            let text_edit = TextEdit::multiline(&mut state.input_message)
                 .hint_text("Scrivi un messaggio...")
                 .desired_width(text_width)
+                .desired_rows(2)
                 .id(text_edit_id);
 
             let response = ui.add_sized(Vec2::new(text_width, 30.0), text_edit);
@@ -253,27 +283,189 @@ fn render_selected_chat(
             if ui
                 .add_sized(Vec2::new(button_width, 30.0), Button::new("Invia"))
                 .clicked()
-                && !state.input_message.is_empty()
+                && !state.input_message.trim().is_empty()
             {
-                invia_messaggio(state, client, other_id,text_edit_id,ui);
+                invia_messaggio(state, client, other_id, text_edit_id, ui);
             }
 
-            // Invio con tasto Enter
-            if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                invia_messaggio(state, client, other_id,text_edit_id,ui);
+            //////////////////// INVIO CON ENTER (ma non con SHIFT+ENTER)
+            let enter_pressed = ui.input(|i| i.key_pressed(egui::Key::Enter));
+            let shift_held = ui.input(|i| i.modifiers.shift);
+            // usiamo response.has_focus() per evitare invii da altre parti
+            if enter_pressed && !shift_held && response.has_focus() {
+                // prima rimuoviamo eventuali newline finali che l'editor ha inserito
+                while state.input_message.ends_with('\n') || state.input_message.ends_with('\r') {
+                    state.input_message.pop();
+                }
+
+                if !state.input_message.trim().is_empty() {
+                    invia_messaggio(state, client, other_id, text_edit_id, ui);
+                }
+
+                // opzionale: se vuoi cancellare il campo dopo invio
+                // state.input_text.clear();
+
+                // riposiziona il focus nella TextEdit (utile per continuare a scrivere)
+                ui.memory_mut(|m| m.request_focus(response.id));
+            }
+            ///////////////////
+        });
+    });
+}
+
+fn render_group_chat(
+    ui: &mut egui::Ui,
+    group_id: &Uuid,
+    state: &mut AppState,
+    client: &ClientHandle,
+) {
+    // Header con nome gruppo e membri
+    if let Some(group) = state.groups.get(group_id) {
+        Frame::none()
+            .fill(Color32::from_rgb(4, 26, 125))
+            .inner_margin(Margin::same(8.0))
+            .rounding(6.0)
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new(format!("👥 {}", group.name))
+                            .color(Color32::WHITE)
+                            .size(20.0)
+                            .heading(),
+                    );
+                    ui.label(
+                        RichText::new(format!("({} membri)", group.members.len()))
+                            .color(Color32::LIGHT_GRAY)
+                            .size(14.0),
+                    );
+                });
+            });
+    }
+
+    ui.separator();
+
+    let total_height = ui.available_height();
+    let input_height = 40.0;
+    let messages_height = total_height - input_height - 4.0;
+
+    // Messaggi
+    egui::ScrollArea::vertical()
+        .max_height(messages_height)
+        .stick_to_bottom(true)
+        .show(ui, |ui| {
+            let user_colors: HashMap<ClientId, Color32> = state
+                .messages
+                .iter()
+                .filter(|msg| msg.receiver == *group_id)
+                .map(|msg| msg.sender)
+                .collect::<std::collections::HashSet<_>>()
+                .into_iter()
+                .map(|sender_id| {
+                    let color = state.get_user_color_in_group(*group_id, sender_id);
+                    (sender_id, color)
+                })
+                .collect();
+
+            // Filtra solo messaggi di questo gruppo
+            let mut prev_msg_sender = Uuid::nil();
+            for msg in &state.messages {
+                if msg.receiver == *group_id {
+                    let is_me = msg.sender == client.id;
+
+                    ui.horizontal(|ui| {
+                        if is_me {
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
+                                chat_bubble(ui, &msg.content, &msg.timestamp, true);
+                            });
+                        } else {
+                            // Mostra chi ha inviato nel gruppo
+                            ui.vertical(|ui| {
+                                //etichetta del mittente solo se diverso dal precedente.
+                                if msg.sender != prev_msg_sender {
+                                    ui.label(
+                                        RichText::new(format!("{}", msg.sender))
+                                            .size(10.0)
+                                            .color(Color32::GRAY),
+                                    );
+                                }
+                                // Chat bubble in orizzontale (anche il timestamp)
+                                ui.horizontal(|ui| {
+                                    let color = user_colors
+                                        .get(&msg.sender)
+                                        .copied()
+                                        .unwrap_or(Color32::GRAY);
+                                    chat_bubble_colored(ui, &msg.content, &msg.timestamp, color);
+                                });
+                            });
+                        }
+                    });
+                    ui.add_space(3.0);
+                }
+                prev_msg_sender = msg.sender.clone();
+            }
+        });
+
+    ui.add_space(4.0);
+
+    // Input
+    TopBottomPanel::bottom("input_panel").show_inside(ui, |ui| {
+        ui.add_space(4.0);
+
+        ui.horizontal(|ui| {
+            let total_width = ui.available_width();
+            let button_width = 80.0;
+            let text_width = total_width - button_width - 8.0;
+
+            let text_edit_id = egui::Id::new("group_message_input");
+            let text_edit = egui::TextEdit::singleline(&mut state.input_message)
+                .hint_text("Scrivi un messaggio al gruppo...")
+                .id(text_edit_id);
+
+            let text_response = ui.add_sized(Vec2::new(text_width, 30.0), text_edit);
+            let button_clicked = ui
+                .add_sized(Vec2::new(button_width, 30.0), Button::new("Invia"))
+                .clicked();
+
+            let enter_pressed =
+                text_response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+
+            if (button_clicked || enter_pressed) && !state.input_message.is_empty() {
+                // Invia messaggio al gruppo
+
+                // COMMENTATA PERCHè IL MESSAGGIO VIENE AGGIUNTO QUANDO VIENE RICEVUTO, DATO CHE IL SERVER INOLTRA A TUTTI
+                state.messages.push(CustomMessage {
+                    sender: client.id,
+                    receiver: *group_id,
+                    content: state.input_message.clone(),
+                    timestamp: chrono::Local::now(),
+                });
+
+                let _ = client.sender.send(C2S::GroupMsg {
+                    group: *group_id,
+                    text: state.input_message.clone(),
+                });
+
+                state.input_message.clear();
+                ui.memory_mut(|mem| mem.request_focus(text_edit_id));
             }
         });
     });
 }
 
-fn invia_messaggio(state: &mut AppState, client: &ClientHandle, other_id: &Uuid,text_edit_id:Id, ui: &mut egui::Ui) {
+fn invia_messaggio(
+    state: &mut AppState,
+    client: &ClientHandle,
+    other_id: &Uuid,
+    text_edit_id: Id,
+    ui: &mut egui::Ui,
+) {
     println!("Messaggio inviato: {} a: {}", state.input_message, other_id);
 
     state.messages.push(CustomMessage {
         sender: client.id,
         receiver: *other_id,
         content: state.input_message.clone(),
-        timestamp: Utc::now(),
+        timestamp: chrono::Local::now(),
     });
 
     if let Err(e) = client.sender.send(C2S::Dm {
@@ -338,7 +530,7 @@ fn render_messages(ui: &mut egui::Ui, chat_id: &Uuid, messages: &Vec<CustomMessa
 fn chat_bubble(
     ui: &mut egui::Ui,
     text: &str,
-    timestamp: &chrono::DateTime<chrono::Utc>,
+    timestamp: &chrono::DateTime<chrono::Local>,
     mine: bool,
 ) {
     let bg = if mine {
@@ -349,12 +541,18 @@ fn chat_bubble(
 
     let text_color = if mine { Color32::WHITE } else { Color32::BLACK };
 
+    let max_width = ui.available_width() * 0.7;
+
     let response = Frame::none()
         .fill(bg)
         .rounding(egui::Rounding::same(8.0))
         .inner_margin(egui::Margin::symmetric(8.0, 6.0))
         .show(ui, |ui| {
-            ui.label(egui::RichText::new(text).color(text_color).size(14.0));
+            ui.set_max_width(max_width);
+            // DEVO SCRIVERE COSì PER AVERE LA BUBBLE DI DIMENSIONE MAX FISSA
+            ui.add(
+                egui::Label::new(egui::RichText::new(text).color(text_color).size(14.0)).wrap(true),
+            );
         })
         .response; // response serve per fare l'hover
 
@@ -362,7 +560,44 @@ fn chat_bubble(
         ui.horizontal_centered(|ui| {
             //QUESTO SERVE PER AVERE IL TIMESTAMP SEMPRE ALLINEATO ALLA BUBBLE
             ui.label(
-                egui::RichText::new(timestamp.to_string())
+                egui::RichText::new(timestamp.format("%H:%M").to_string())
+                    .color(Color32::GRAY)
+                    .size(11.0),
+            );
+        });
+    }
+}
+
+fn chat_bubble_colored(
+    ui: &mut egui::Ui,
+    text: &str,
+    timestamp: &chrono::DateTime<chrono::Local>,
+    color: egui::Color32,
+) {
+    let bg = color;
+
+    let text_color = Color32::BLACK;
+
+    let max_width = ui.available_width() * 0.7;
+
+    let response = Frame::none()
+        .fill(bg)
+        .rounding(egui::Rounding::same(8.0))
+        .inner_margin(egui::Margin::symmetric(8.0, 6.0))
+        .show(ui, |ui| {
+            ui.set_max_width(max_width);
+            // DEVO SCRIVERE COSì PER AVERE LA BUBBLE DI DIMENSIONE MAX FISSA
+            ui.add(
+                egui::Label::new(egui::RichText::new(text).color(text_color).size(14.0)).wrap(true),
+            );
+        })
+        .response; // response serve per fare l'hover
+
+    if response.hovered() {
+        ui.horizontal_centered(|ui| {
+            //QUESTO SERVE PER AVERE IL TIMESTAMP SEMPRE ALLINEATO ALLA BUBBLE
+            ui.label(
+                egui::RichText::new(timestamp.format("%H:%M").to_string())
                     .color(Color32::GRAY)
                     .size(11.0),
             );
@@ -377,8 +612,13 @@ fn main() {
     let native_options = eframe::NativeOptions::default();
 
     let _ = eframe::run_native(
-        "Chat Client",
+        "Ruggine",
         native_options,
-        Box::new(move |cc| Box::new(Ruggine::new(cc, handle)) as Box<dyn eframe::App>),
+        Box::new(move |cc| {
+            // Forza la modalità light
+            cc.egui_ctx.set_visuals(egui::Visuals::light());
+
+            Box::new(Ruggine::new(cc, handle)) as Box<dyn eframe::App>
+        }),
     );
 }

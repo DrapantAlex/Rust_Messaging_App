@@ -26,7 +26,7 @@ async fn main() {
     println!("Server WebSocket in ascolto su {}", addr);
 
     // inizializzo il db
-    let db_url = "database1.sqlite";
+    let db_url = "./src/database1.sqlite";
     let db_pool: DbPool = match db::initialize_db_pool(db_url).await {
         Ok(pool) => {
             println!("Connessione al database {} riuscita.", db_url);
@@ -118,96 +118,16 @@ async fn main() {
                     let cmd = match serde_json::from_str::<C2S>(&txt) {
                         Ok(c) => c,
                         Err(e) => {
-                            let mut st = state_read.lock().await;
-                            st.send_err(id, format!("JSON non valido: {e}"));
+                            let st = state_read.lock().await;
+                            let s =  format!("JSON non valido: {e}");
+                            st.send_error_to(id, s);
                             continue;
                         }
                     };
-
-                    match cmd {
-                        C2S::Broadcast { text } => {
-                            let payload = serde_json::to_string(&S2C::Sys { text }).unwrap();
-                            // raccogli i destinatari e rilascia il lock prima di inviare
-                            let targets = {
-                                let st = state_read.lock().await;
-                                st.clients_ref().values().cloned().collect::<Vec<_>>()
-                            };
-                            for tx in targets {
-                                let _ = tx.send(payload.clone());
-                            }
-                        }
-
-                        C2S::Dm { to, text } => {
-                            let payload =
-                                serde_json::to_string(&S2C::Dm { from: id, text }).unwrap();
-                            let maybe_tx = {
-                                let st = state_read.lock().await;
-                                st.clients_ref().get(&to).cloned()
-                            };
-                            if let Some(tx) = maybe_tx {
-                                let _ = tx.send(payload);
-                            } else {
-                                let mut st = state_read.lock().await;
-                                st.send_err(id, format!("Destinatario {to} non trovato"));
-                            }
-                        }
-
-                        C2S::Join { group } => {
-                            let mut st = state_read.lock().await;
-                            match st.groups_ref_mut().get_mut(&group) {
-                                Some(members) => {
-                                    members.insert(id);
-                                }
-                                None => st.send_err(id, format!("Gruppo {group} inesistente")),
-                            }
-                        }
-
-                        C2S::Leave { group } => {
-                            let mut st = state_read.lock().await;
-                            if let Some(members) = st.groups_ref_mut().get_mut(&group) {
-                                members.remove(&id);
-                            }
-                            st.groups_ref_mut().retain(|_, m| !m.is_empty());
-                        }
-
-                        C2S::GroupMsg { group, text } => {
-                            // Verifica esistenza e membership
-                            let (ok, members) = {
-                                let mut st = state_read.lock().await;
-                                match st.groups_ref().get(&group) {
-                                    Some(m) if m.contains(&id) => (true, m.clone()),
-                                    _ => (false, HashSet::new()),
-                                }
-                            };
-
-                            if !ok {
-                                let mut st = state_read.lock().await;
-                                st.send_err(id, "Gruppo inesistente o non sei membro");
-                                continue;
-                            }
-
-                            let payload = serde_json::to_string(&S2C::GroupMsg {
-                                from: id,
-                                group,
-                                text,
-                            })
-                            .unwrap();
-
-                            // Mappa membri -> Tx, poi invia
-                            let targets = {
-                                let st = state_read.lock().await;
-                                members
-                                    .iter()
-                                    .filter_map(|cid| st.clients_ref().get(cid).cloned())
-                                    .collect::<Vec<_>>()
-                            };
-
-                            for tx in targets {
-                                let _ = tx.send(payload.clone());
-                            }
-                        }
-                        _ => continue
-                    }
+                    
+                    // 2. Delega al modulo server per l'elaborazione.
+                    // Tutta la complessità è nascosta dietro questa singola chiamata.
+                    server::process_command(Arc::clone(&state_read), id, cmd).await;
                 }
                 {
                     // cleanup alla chiusura della connessione

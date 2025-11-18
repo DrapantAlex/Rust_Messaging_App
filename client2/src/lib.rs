@@ -1,5 +1,6 @@
 use anyhow::Result;
 use eframe::egui;
+use egui::Color32;
 use futures_util::{SinkExt, StreamExt};
 use protocol::{ClientToServer as C2S, ServerToClient as S2C};
 use std::collections::{HashMap, HashSet};
@@ -9,13 +10,14 @@ use tokio_tungstenite::{connect_async, tungstenite::Message};
 use uuid::Uuid;
 
 pub type ClientId = Uuid;
+pub type GroupId = Uuid;
 
 #[derive(Clone, Debug)]
 pub struct CustomMessage {
     pub sender: Uuid,
     pub content: String,
     pub receiver: Uuid,
-    pub timestamp: chrono::DateTime<chrono::Utc>,
+    pub timestamp: chrono::DateTime<chrono::Local>,
 }
 
 pub struct ClientHandle {
@@ -24,21 +26,38 @@ pub struct ClientHandle {
     pub all_clients: Arc<Mutex<HashSet<Uuid>>>,
 }
 
+#[derive(Debug, Clone)]
+pub struct Group {
+    pub id: Uuid,
+    pub name: String,
+    pub members: Vec<Uuid>,
+}
+
 pub struct AppState {
-    pub client: Option<ClientHandle>,
+    //CHAT DIRETTE
     pub connected_users: HashSet<Uuid>,
-    pub selected_chat: Option<Uuid>,
-    pub input_message: String,
+    pub selected_chat: Option<ChatTarget>, //ChatTarget = Enum per selezionare DM/Gruppo
+    //GESTIONE GRUPPI
+    pub groups: HashMap<Uuid, Group>,
+    //MESSAGGI
     pub messages: Vec<CustomMessage>,
+    //GESTIONE UI
+    pub input_message: String,
     pub creating_group: bool,
     pub group_selected_users: HashSet<Uuid>,
     pub group_name: String,
+    pub group_user_colors: HashMap<GroupId, HashMap<ClientId, Color32>>, // per gestire i colori dei partecipanti a un gruppo
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChatTarget {
+    DirectMessage(Uuid),
+    Group(Uuid),
 }
 
 impl Default for AppState {
     fn default() -> Self {
         Self {
-            client: None,
             connected_users: HashSet::new(),
             selected_chat: None,
             input_message: String::new(),
@@ -46,6 +65,8 @@ impl Default for AppState {
             creating_group: false,
             group_selected_users: HashSet::new(),
             group_name: String::new(),
+            groups: HashMap::new(),
+            group_user_colors: HashMap::new(),
         }
     }
 }
@@ -54,9 +75,66 @@ impl AppState {
     pub fn add_message(&mut self, msg: CustomMessage) {
         self.messages.push(msg);
     }
+    // per gruppo specifico
+    pub fn get_user_color_in_group(&mut self, group_id: GroupId, user_id: ClientId) -> Color32 {
+    let group_colors = self.group_user_colors
+        .entry(group_id)
+        .or_insert_with(HashMap::new);
+    
+    // Se l'utente ha già un colore, restituiscilo
+    if let Some(&color) = group_colors.get(&user_id) {
+        return color;
+    }
+    
+    // Altrimenti genera un nuovo colore basato sul numero attuale di utenti
+    let index = group_colors.len();
+    let color = Self::generate_color_by_index(index);
+    group_colors.insert(user_id, color);
+    color
 }
 
-pub async fn connect(addr: &str, app_state: Arc<std::sync::Mutex<AppState>>) -> Result<ClientHandle> {
+    // Genera un colore deterministico basato sull'ID
+    fn generate_color_by_index(index: usize) -> egui::Color32 {
+        // Distribuisci i colori uniformemente sul cerchio cromatico
+        let hue = (index as f32 * 137.5) % 360.0; // Golden angle per distribuzione uniforme
+        let saturation = 0.45;
+        let lightness = 0.65;
+        
+        Self::hsl_to_rgb(hue, saturation, lightness)
+    }
+
+    // Converti HSL a RGB per colori più piacevoli
+    fn hsl_to_rgb(h: f32, s: f32, l: f32) -> Color32 {
+        let c = (1.0 - (2.0 * l - 1.0).abs()) * s;
+        let x = c * (1.0 - ((h / 60.0) % 2.0 - 1.0).abs());
+        let m = l - c / 2.0;
+
+        let (r, g, b) = if h < 60.0 {
+            (c, x, 0.0)
+        } else if h < 120.0 {
+            (x, c, 0.0)
+        } else if h < 180.0 {
+            (0.0, c, x)
+        } else if h < 240.0 {
+            (0.0, x, c)
+        } else if h < 300.0 {
+            (x, 0.0, c)
+        } else {
+            (c, 0.0, x)
+        };
+
+        Color32::from_rgb(
+            ((r + m) * 255.0) as u8,
+            ((g + m) * 255.0) as u8,
+            ((b + m) * 255.0) as u8,
+        )
+    }
+}
+
+pub async fn connect(
+    addr: &str,
+    app_state: Arc<std::sync::Mutex<AppState>>,
+) -> Result<ClientHandle> {
     let (ws_stream, _resp) = connect_async(addr).await?;
     println!("Connesso al server");
 
@@ -96,7 +174,7 @@ pub async fn connect(addr: &str, app_state: Arc<std::sync::Mutex<AppState>>) -> 
         }
     };
 
-    let my_id_for_reader = my_id; 
+    let my_id_for_reader = my_id;
     // reader task
     tokio::spawn(async move {
         while let Some(msg) = read.next().await {
@@ -106,16 +184,23 @@ pub async fn connect(addr: &str, app_state: Arc<std::sync::Mutex<AppState>>) -> 
                         Ok(S2C::Dm { from, text }) => {
                             println!("[DM da {from}]: {text}");
                             let mut app_unlocked = app_state.lock().unwrap();
-                            app_unlocked.add_message(CustomMessage{
-                                sender:from,
+                            app_unlocked.add_message(CustomMessage {
+                                sender: from,
                                 content: text,
-                                timestamp:chrono::Utc::now(),
-                                receiver: my_id_for_reader
+                                timestamp: chrono::Local::now(),
+                                receiver: my_id_for_reader,
                             });
-                            println!("Reader thread MyApp ptr: {:p}", &*app_unlocked);
+                            //println!("Reader thread MyApp ptr: {:p}", &*app_unlocked);
                         }
                         Ok(S2C::GroupMsg { from, group, text }) => {
-                            println!("[#{group} {from}]: {text}")
+                            println!("[GRUPPO {group}] {from}: {text}");
+                            let mut app = app_state.lock().unwrap();
+                            app.messages.push(CustomMessage {
+                                sender: from,
+                                content: text,
+                                receiver: group,
+                                timestamp: chrono::Local::now(),
+                            });
                         }
                         Ok(S2C::Sys { text }) => println!("[SYS] {text}"),
                         Ok(S2C::Err { text }) => eprintln!("[ERR] {text}"),
@@ -125,7 +210,20 @@ pub async fn connect(addr: &str, app_state: Arc<std::sync::Mutex<AppState>>) -> 
                             *clients = list.into_iter().collect();
                             println!("Lista aggiornata: {:?}", clients);
                         }
-                        _ => continue, // TODO: aggiungere GroupCreated
+                        Ok(S2C::GroupCreated { id, name, members }) => {
+                            println!("GRUPPO CREATO: {}", name);
+                            let mut app = app_state.lock().unwrap();
+                            //aggiungo gruppo alla lista di gruppi
+                            app.groups.insert(id, Group { id, name, members });
+                            // Seleziono automaticamente il nuovo gruppo -> solo per il creatore, infatti per la join no
+                            app.selected_chat = Some(ChatTarget::Group(id));
+                        }
+                        Ok(S2C::Join { id, name, members }) => {
+                            println!("JOIN: nuovo gruppo {}", name);
+                            let mut app = app_state.lock().unwrap();
+                            //aggiungo gruppo alla lista di gruppi
+                            app.groups.insert(id, Group { id, name, members });
+                        }
                         Err(e) => println!("<< {txt} (non-JSON: {e})"),
                     }
                 }
@@ -144,4 +242,3 @@ pub async fn connect(addr: &str, app_state: Arc<std::sync::Mutex<AppState>>) -> 
         all_clients,
     })
 }
-
