@@ -40,7 +40,8 @@ pub struct AppState {
     //GESTIONE GRUPPI
     pub groups: HashMap<Uuid, Group>,
     //MESSAGGI
-    pub messages: Vec<CustomMessage>,
+    //pub messages: Vec<CustomMessage>,
+    pub messages: HashMap<Uuid, Vec<CustomMessage>>,
     //GESTIONE UI
     pub input_message: String,
     pub creating_group: bool,
@@ -61,7 +62,7 @@ impl Default for AppState {
             connected_users: HashSet::new(),
             selected_chat: None,
             input_message: String::new(),
-            messages: Vec::new(),
+            messages: HashMap::new(),
             creating_group: false,
             group_selected_users: HashSet::new(),
             group_name: String::new(),
@@ -73,25 +74,29 @@ impl Default for AppState {
 
 impl AppState {
     pub fn add_message(&mut self, msg: CustomMessage) {
-        self.messages.push(msg);
+        self.messages
+            .entry(msg.receiver)
+            .or_insert_with(Vec::new)
+            .push(msg);
     }
     // per gruppo specifico
     pub fn get_user_color_in_group(&mut self, group_id: GroupId, user_id: ClientId) -> Color32 {
-    let group_colors = self.group_user_colors
-        .entry(group_id)
-        .or_insert_with(HashMap::new);
-    
-    // Se l'utente ha già un colore, restituiscilo
-    if let Some(&color) = group_colors.get(&user_id) {
-        return color;
+        let group_colors = self
+            .group_user_colors
+            .entry(group_id)
+            .or_insert_with(HashMap::new);
+
+        // Se l'utente ha già un colore, restituiscilo
+        if let Some(&color) = group_colors.get(&user_id) {
+            return color;
+        }
+
+        // Altrimenti genera un nuovo colore basato sul numero attuale di utenti
+        let index = group_colors.len();
+        let color = Self::generate_color_by_index(index);
+        group_colors.insert(user_id, color);
+        color
     }
-    
-    // Altrimenti genera un nuovo colore basato sul numero attuale di utenti
-    let index = group_colors.len();
-    let color = Self::generate_color_by_index(index);
-    group_colors.insert(user_id, color);
-    color
-}
 
     // Genera un colore deterministico basato sull'ID
     fn generate_color_by_index(index: usize) -> egui::Color32 {
@@ -99,7 +104,7 @@ impl AppState {
         let hue = (index as f32 * 137.5) % 360.0; // Golden angle per distribuzione uniforme
         let saturation = 0.45;
         let lightness = 0.65;
-        
+
         Self::hsl_to_rgb(hue, saturation, lightness)
     }
 
@@ -195,12 +200,14 @@ pub async fn connect(
                         Ok(S2C::GroupMsg { from, group, text }) => {
                             println!("[GRUPPO {group}] {from}: {text}");
                             let mut app = app_state.lock().unwrap();
-                            app.messages.push(CustomMessage {
-                                sender: from,
-                                content: text,
-                                receiver: group,
-                                timestamp: chrono::Local::now(),
-                            });
+                            app.messages.entry(group).or_insert_with(Vec::new).push(
+                                CustomMessage {
+                                    sender: from,
+                                    content: text,
+                                    receiver: group,
+                                    timestamp: chrono::Local::now(),
+                                },
+                            );
                         }
                         Ok(S2C::Sys { text }) => println!("[SYS] {text}"),
                         Ok(S2C::Err { text }) => eprintln!("[ERR] {text}"),

@@ -353,23 +353,28 @@ fn render_group_chat(
         .max_height(messages_height)
         .stick_to_bottom(true)
         .show(ui, |ui| {
-            let user_colors: HashMap<ClientId, Color32> = state
-                .messages
-                .iter()
-                .filter(|msg| msg.receiver == *group_id)
-                .map(|msg| msg.sender)
-                .collect::<std::collections::HashSet<_>>()
-                .into_iter()
-                .map(|sender_id| {
-                    let color = state.get_user_color_in_group(*group_id, sender_id);
-                    (sender_id, color)
-                })
-                .collect();
+            // PRIMA: Calcola i colori (questo può richiedere un borrow mutabile)
+            let user_colors: HashMap<ClientId, Color32> =
+                if let Some(group_messages) = state.messages.get(group_id) {
+                    group_messages
+                        .iter()
+                        .map(|msg| msg.sender)
+                        .collect::<std::collections::HashSet<_>>()
+                        .into_iter()
+                        .map(|sender_id| {
+                            let color = state.get_user_color_in_group(*group_id, sender_id);
+                            (sender_id, color)
+                        })
+                        .collect()
+                } else {
+                    HashMap::new()
+                };
 
-            // Filtra solo messaggi di questo gruppo
-            let mut prev_msg_sender = Uuid::nil();
-            for msg in &state.messages {
-                if msg.receiver == *group_id {
+            // DOPO: Ottieni i messaggi e visualizzali
+            if let Some(group_messages) = state.messages.get(group_id) {
+                let mut prev_msg_sender = Uuid::nil();
+
+                for msg in group_messages {
                     let is_me = msg.sender == client.id;
 
                     ui.horizontal(|ui| {
@@ -378,9 +383,7 @@ fn render_group_chat(
                                 chat_bubble(ui, &msg.content, &msg.timestamp, true);
                             });
                         } else {
-                            // Mostra chi ha inviato nel gruppo
                             ui.vertical(|ui| {
-                                //etichetta del mittente solo se diverso dal precedente.
                                 if msg.sender != prev_msg_sender {
                                     ui.label(
                                         RichText::new(format!("{}", msg.sender))
@@ -388,7 +391,6 @@ fn render_group_chat(
                                             .color(Color32::GRAY),
                                     );
                                 }
-                                // Chat bubble in orizzontale (anche il timestamp)
                                 ui.horizontal(|ui| {
                                     let color = user_colors
                                         .get(&msg.sender)
@@ -400,11 +402,18 @@ fn render_group_chat(
                         }
                     });
                     ui.add_space(3.0);
+                    prev_msg_sender = msg.sender;
                 }
-                prev_msg_sender = msg.sender.clone();
+            } else {
+                ui.centered_and_justified(|ui| {
+                    ui.label(
+                        RichText::new("Nessun messaggio ancora")
+                            .size(14.0)
+                            .color(Color32::GRAY),
+                    );
+                });
             }
         });
-
     ui.add_space(4.0);
 
     // Input
@@ -433,7 +442,7 @@ fn render_group_chat(
                 // Invia messaggio al gruppo
 
                 // COMMENTATA PERCHè IL MESSAGGIO VIENE AGGIUNTO QUANDO VIENE RICEVUTO, DATO CHE IL SERVER INOLTRA A TUTTI
-                state.messages.push(CustomMessage {
+                state.add_message(CustomMessage {
                     sender: client.id,
                     receiver: *group_id,
                     content: state.input_message.clone(),
@@ -461,7 +470,7 @@ fn invia_messaggio(
 ) {
     println!("Messaggio inviato: {} a: {}", state.input_message, other_id);
 
-    state.messages.push(CustomMessage {
+    state.add_message(CustomMessage {
         sender: client.id,
         receiver: *other_id,
         content: state.input_message.clone(),
@@ -504,26 +513,46 @@ fn render_chat_header(ui: &mut egui::Ui, id: &Uuid) {
         });
 }
 
-fn render_messages(ui: &mut egui::Ui, chat_id: &Uuid, messages: &Vec<CustomMessage>, my_id: &Uuid) {
+fn render_messages(
+    ui: &mut egui::Ui,
+    chat_id: &Uuid,
+    messages: &HashMap<Uuid, Vec<CustomMessage>>,
+    my_id: &Uuid,
+) {
     // QUESTA SEZIONE POI ANDRà CAMBIATA QUANDO MODIFICHERò IL VETTORE MESSAGES CON UNA MAPPA
-    for msg in messages {
-        if (msg.sender == *my_id && msg.receiver == *chat_id)
-            || (msg.sender == *chat_id && msg.receiver == *my_id)
-        {
-            let is_me = msg.sender == *my_id;
-            ui.horizontal(|ui| {
-                if is_me {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
-                        chat_bubble(ui, &msg.content, &msg.timestamp, true);
-                    });
-                } else {
-                    chat_bubble(ui, &msg.content, &msg.timestamp, false);
-                }
-            });
-            ui.add_space(3.0);
-        }
+    // Per le chat dirette, devi raccogliere i messaggi da entrambe le direzioni
+    let mut dm_messages: Vec<&CustomMessage> = Vec::new();
 
-        // Layout orizzontale, e poi invertiamo se è mio
+    // Messaggi inviati da me all'altro utente
+    if let Some(sent_messages) = messages.get(chat_id) {
+        dm_messages.extend(sent_messages.iter().filter(|msg| msg.sender == *my_id));
+    }
+
+    // Messaggi ricevuti dall'altro utente
+    if let Some(received_messages) = messages.get(my_id) {
+        dm_messages.extend(
+            received_messages
+                .iter()
+                .filter(|msg| msg.sender == *chat_id),
+        );
+    }
+
+    // Ordina per timestamp per mostrare i messaggi in ordine cronologico
+    dm_messages.sort_by_key(|msg| msg.timestamp);
+
+    // Mostra i messaggi
+    for msg in dm_messages {
+        let is_me = msg.sender == *my_id;
+        ui.horizontal(|ui| {
+            if is_me {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
+                    chat_bubble(ui, &msg.content, &msg.timestamp, true);
+                });
+            } else {
+                chat_bubble(ui, &msg.content, &msg.timestamp, false);
+            }
+        });
+        ui.add_space(3.0);
     }
 }
 
