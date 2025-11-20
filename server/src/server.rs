@@ -1,8 +1,12 @@
+use chrono::DateTime;
 use protocol::{ClientToServer as C2S, ServerToClient as S2C};
 use std::collections::{HashMap, HashSet};
+use std::fmt::format;
 use std::sync::Arc;
+use std::time::Instant;
 use tokio::sync::{Mutex, mpsc};
-use uuid::Uuid;
+use uuid::{Timestamp, Uuid, timestamp};
+use crate::db::{groups, messages, clients};
 
 pub type DbPool = crate::db::DbPool; // Riferimento al tipo definito in src/db/mod.rs
 pub type ClientId = Uuid;
@@ -67,104 +71,168 @@ impl ServerState {
         self.groups.retain(|_, m| !m.is_empty());
     }
 
-    fn handle_dm(&self, from: ClientId, to: ClientId, text: String) -> ServerAction {
-        if let Some(target_tx) = self.clients.get(&to) {
-            let payload = serde_json::to_string(&S2C::Dm { from, text }).unwrap();
-            ServerAction::SendToOne(target_tx.clone(), payload)
-        } else {
-            // Il destinatario non è online
-            self.send_error_to(
-                from,
-                format!("Destinatario {} non trovato o non connesso", to),
-            )
+    async fn handle_dm(&self, from: ClientId, to: ClientId, text: String, timestamp: chrono::DateTime<chrono::Local>) -> ServerAction {
+        let db_result = messages::save_message(&self.db, from, to, text, timestamp).await;
+        match db_result {
+            Ok(()) => {
+                if let Some(target_tx) = self.clients.get(&to) {
+                    let payload = serde_json::to_string(&S2C::Dm { from, text, timestamp}).unwrap();
+                    ServerAction::SendToOne(target_tx.clone(), payload)
+                } else {
+                    // Il destinatario non è stato trovato
+                    self.send_error_to(
+                        from,
+                        format!("Destinatario {} non trovato!", to),
+                    )
+                }
+            },
+            Err(e) => {
+                let action = self.send_error_to(from, "Messaggio DM non inviato correttamente!".to_string());
+                return action;
+            } 
         }
     }
 
-    fn handle_create_group(
+    async fn handle_create_group(
         &mut self,
         creator_id: ClientId,
         name: String,
-        members: Vec<ClientId>,
+        members: HashSet<ClientId>,
     ) -> ServerAction {
         let new_group_id = GroupId::new_v4();
 
         let mut final_member_set: HashSet<ClientId> = members.into_iter().collect();
         final_member_set.insert(creator_id);
 
-        // 3. Salva il nuovo gruppo nello stato del server.
-        //    Cloniamo il set perché ci servirà ancora per trovare i destinatari.
-        self.groups.insert(new_group_id, final_member_set.clone());
-        println!(
-            "Gruppo '{}' ({}) creato da {}",
-            name, new_group_id, creator_id
-        );
+        let db_result = groups::create_group(&self.db, members).await;
+        match db_result {
+            Ok(()) => {
+                // Salva il nuovo gruppo nello stato del server.
+                self.groups.insert(new_group_id, final_member_set.clone());
+                println!(
+                    "Gruppo '{}' ({}) creato da {}",
+                    name, new_group_id, creator_id
+                );
 
-        let final_members_vec: Vec<ClientId> = final_member_set.iter().cloned().collect();
+                let final_members_vec: HashSet<ClientId> = final_member_set.iter().cloned().collect();
 
-        // manda il GroupCreated solo al creatore
-        let payload = serde_json::to_string(&S2C::GroupCreated {
-            id: new_group_id,
-            name: name.clone(),
-            members: final_members_vec.clone(),
-        })
-        .unwrap();
+                // Manda il GroupCreated solo al creatore del gruppo
+                let payload = serde_json::to_string(&S2C::GroupCreated {
+                    id: new_group_id,
+                    name: name.clone(),
+                    members: final_members_vec.clone(),
+                })
+                .unwrap();
 
-        let target = final_member_set
-            .iter()
-            .filter(|&&cid| cid == creator_id) // PRENDE SOLO IL CREATORE
-            .filter_map(|cid| self.clients.get(cid).cloned())
-            .collect::<Vec<_>>();
-        let action1 = ServerAction::SendTo(target, payload);
-        // E INVECE LA JOIN VIENE MANDATA AGLI ALTRI, PER NOTIFICARLI DELL'AGGIUNTA
-        let payload = serde_json::to_string(&S2C::Join {
-            id: new_group_id,
-            name: name.clone(),                 // `name` viene mosso qui
-            members: final_members_vec.clone(), // `final_members_vec` viene mosso qui
-        })
-        .unwrap();
+                let target = final_member_set
+                    .iter()
+                    .filter(|&&cid| cid == creator_id) // PRENDE SOLO IL CREATORE
+                    .filter_map(|cid| self.clients.get(cid).cloned())
+                    .collect::<Vec<_>>();
+                let action1 = ServerAction::SendTo(target, payload);
 
-        //Raccoglie i canali di comunicazione (Tx) di tutti i membri che sono attualmente connessi al server. Usiamo `final_member_set` per questo.
-        let targets = final_member_set
-            .iter()
-            .filter(|&&cid| cid != creator_id) //TUTTI TRANNE IL CREATORE
-            .filter_map(|cid| self.clients.get(cid).cloned())
-            .collect::<Vec<_>>();
+                // Manda il Join a tutti gli altri componenti del gruppo
+                let payload = serde_json::to_string(&S2C::Join {
+                    id: new_group_id,
+                    name: name.clone(),                 
+                    members: final_members_vec.clone(), 
+                })
+                .unwrap();
 
-        let action2 = ServerAction::SendTo(targets, payload);
+                //Raccoglie i canali di comunicazione (Tx) di tutti i membri che sono attualmente connessi al server
+                let targets = final_member_set
+                    .iter()
+                    .filter(|&&cid| cid != creator_id) //TUTTI TRANNE IL CREATORE
+                    .filter_map(|cid| self.clients.get(cid).cloned())
+                    .collect::<Vec<_>>();
 
-        ServerAction::Multiple(vec![action1, action2])
-    }
+                let action2 = ServerAction::SendTo(targets, payload);
 
-    fn handle_leave_group(&mut self, client_id: ClientId, group_id: GroupId) -> ServerAction {
-        if let Some(members) = self.groups.get_mut(&group_id) {
-            members.remove(&client_id);
+                ServerAction::Multiple(vec![action1, action2])
+            },
+            Err(e) => {
+                let action = self.send_error_to(creator_id, "Gruppo non creato correttamente!".to_string());
+                return action;
+            }
         }
-        // Pulisce i gruppi vuoti. Operazione silenziosa.
-        self.groups.retain(|_, members| !members.is_empty());
-        ServerAction::DoNothing
     }
 
-    fn handle_group_msg(&self, from: ClientId, group: GroupId, text: String) -> ServerAction {
-        // Verifica l'esistenza del gruppo e l'appartenenza del mittente
-        let is_member = self.groups.get(&group).map_or(false, |m| m.contains(&from));
-
-        if !is_member {
-            return self.send_error_to(from, "Gruppo inesistente o non sei membro".to_string());
+    async fn handle_leave_group(&mut self, client_id: ClientId, group_id: GroupId) -> ServerAction {
+        let db_result = groups::leave_group(&self.db, client_id, group_id).await;
+        match db_result {
+            Ok(()) => {
+                if let Some(members) = self.groups.get_mut(&group_id) {
+                    members.remove(&client_id);
+                }
+                // Pulisce i gruppi vuoti. Operazione silenziosa.
+                self.groups.retain(|_, members| !members.is_empty());
+                ServerAction::DoNothing
+            },
+            Err(e) => {
+                let action = self.send_error_to(client_id, format!("Gruppo {} non abbandonato correttamente!", group_id));
+                return action;
+            }
         }
-
-        let payload = serde_json::to_string(&S2C::GroupMsg { from, group, text }).unwrap();
-
-        // .unwrap() è sicuro perché abbiamo già verificato l'esistenza del gruppo
-        let members = self.groups.get(&group).unwrap();
-
-        let targets = members
-            .iter()
-            .filter(|&&cid| cid != from)
-            .filter_map(|cid| self.clients.get(cid).cloned())
-            .collect();
-
-        ServerAction::SendTo(targets, payload)
     }
+
+    async fn handle_group_msg(&self, from: ClientId, group_id: GroupId, text: String, timestamp: chrono::DateTime<chrono::Local>) -> ServerAction {
+        let db_result = groups::save_message_for_group(&self.db, from, group_id, text, timestamp).await;
+        match db_result {
+            Ok(()) => {
+                // Verifica l'esistenza del gruppo e l'appartenenza del mittente
+                let is_member = self.groups.get(&group_id).map_or(false, |m| m.contains(&from));
+
+                if !is_member {
+                    return self.send_error_to(from, "Gruppo inesistente o non sei membro".to_string());
+                }
+                let payload = serde_json::to_string(&S2C::GroupMsg { from, group: group_id, text, timestamp}).unwrap();
+
+                // .unwrap() è sicuro perché abbiamo già verificato l'esistenza del gruppo
+                let members = self.groups.get(&group_id).unwrap();
+
+                let targets = members
+                    .iter()
+                    .filter(|&&cid| cid != from)
+                    .filter_map(|cid| self.clients.get(cid).cloned())
+                    .collect();
+
+                ServerAction::SendTo(targets, payload)
+            },
+            Err(e) => {
+                let action = self.send_error_to(from, format!("Messaggio al gruppo {} non inviato correttamente!", group_id));
+                return action;
+            }
+        }
+    }
+
+    async fn handle_load_chat(&self, from: ClientId, to: ClientId) -> ServerAction {
+        match messages::get_mess_from_ids(&self.db, from, to).await {
+            Ok(msgs) => {
+                let payload = serde_json::to_string(&S2C::SendChatMessages {
+                    messages: msgs,
+                }).unwrap();
+
+                let target = self.clients.get(&from).unwrap().clone();
+                ServerAction::SendToOne(target, payload)
+            }
+            Err(e) => self.send_error_to(from, "Impossibile caricare la cronologia".into()),
+        }
+    }
+
+    async fn handle_load_group_chat(&self, from: ClientId, group_id: GroupId) -> ServerAction {
+        match messages::get_all_mess_of_group(&self.db, group_id).await {
+            Ok(msgs) => {
+                let payload = serde_json::to_string(&S2C::SendGroupMessages {
+                    messages: msgs,
+                }).unwrap();
+
+                let target = self.clients.get(&from).unwrap().clone();
+                ServerAction::SendToOne(target, payload)
+            }
+            Err(e) => self.send_error_to(from, "Impossibile caricare la cronologia".into()),
+        }
+    }
+
 
     fn handle_broadcast(&self, text: String) -> ServerAction {
         let payload = serde_json::to_string(&S2C::Sys { text }).unwrap();
@@ -210,14 +278,16 @@ pub async fn process_command(state: Arc<Mutex<ServerState>>, id: ClientId, cmd: 
         let mut st = state.lock().await;
         match cmd {
             C2S::Broadcast { text } => st.handle_broadcast(text),
-            C2S::Dm { to, text } => st.handle_dm(id, to, text),
+            C2S::Dm { to, text , timestamp} => st.handle_dm(id, to, text, timestamp),
             C2S::Leave { group } => st.handle_leave_group(id, group),
-            C2S::GroupMsg { group, text } => st.handle_group_msg(id, group, text),
+            C2S::GroupMsg { group, text , timestamp} => st.handle_group_msg(id, group, text, timestamp),
             C2S::CreateGroup {
                 id_creator,
                 name,
                 members,
             } => st.handle_create_group(id_creator, name, members),
+            C2S::GetChatMessages { to } => st.handle_load_chat(id, to),
+            C2S::GetGroupMessages { to } => st.handle_load_group_chat(id,to),
             // Gestire eventuali altri comandi
             _ => ServerAction::DoNothing,
         }
