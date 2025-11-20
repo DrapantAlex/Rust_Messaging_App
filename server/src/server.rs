@@ -1,11 +1,9 @@
 use chrono::DateTime;
 use protocol::{ClientToServer as C2S, ServerToClient as S2C};
 use std::collections::{HashMap, HashSet};
-use std::fmt::format;
 use std::sync::Arc;
-use std::time::Instant;
 use tokio::sync::{Mutex, mpsc};
-use uuid::{Timestamp, Uuid, timestamp};
+use uuid::{ Uuid,};
 use crate::db::{groups, messages, clients};
 
 pub type DbPool = crate::db::DbPool; // Riferimento al tipo definito in src/db/mod.rs
@@ -71,7 +69,7 @@ impl ServerState {
         self.groups.retain(|_, m| !m.is_empty());
     }
 
-    async fn handle_dm(&self, from: ClientId, to: ClientId, text: String, timestamp: chrono::DateTime<chrono::Local>) -> ServerAction {
+    async fn handle_dm(&self, from: ClientId, to: ClientId, text: String, timestamp: DateTime<chrono::Local>) -> ServerAction {
         let db_result = messages::save_message(&self.db, from, to, text, timestamp).await;
         match db_result {
             Ok(()) => {
@@ -175,7 +173,7 @@ impl ServerState {
         }
     }
 
-    async fn handle_group_msg(&self, from: ClientId, group_id: GroupId, text: String, timestamp: chrono::DateTime<chrono::Local>) -> ServerAction {
+    async fn handle_group_msg(&self, from: ClientId, group_id: GroupId, text: String, timestamp: DateTime<chrono::Local>) -> ServerAction {
         let db_result = groups::save_message_for_group(&self.db, from, group_id, text, timestamp).await;
         match db_result {
             Ok(()) => {
