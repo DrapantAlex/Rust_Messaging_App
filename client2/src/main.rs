@@ -461,6 +461,7 @@ fn render_group_chat(
                 let _ = client.sender.send(C2S::GroupMsg {
                     group: *group_id,
                     text: state.input_message.clone(),
+                    timestamp: chrono::Local::now()
                 });
 
                 state.input_message.clear();
@@ -489,6 +490,7 @@ fn invia_messaggio(
     if let Err(e) = client.sender.send(C2S::Dm {
         to: *other_id,
         text: state.input_message.clone(),
+        timestamp: chrono::Local::now()
     }) {
         eprintln!("Errore nell'invio del messaggio: {e}");
     }

@@ -30,7 +30,7 @@ pub struct ClientHandle {
 pub struct Group {
     pub id: Uuid,
     pub name: String,
-    pub members: Vec<Uuid>,
+    pub members: HashSet<Uuid>,
 }
 
 pub struct AppState {
@@ -203,18 +203,18 @@ pub async fn connect(
             match msg {
                 Ok(Message::Text(txt)) => {
                     match serde_json::from_str::<S2C>(&txt) {
-                        Ok(S2C::Dm { from, text }) => {
+                        Ok(S2C::Dm { from, text ,timestamp}) => {
                             println!("[DM da {from}]: {text}");
                             let mut app_unlocked = app_state.lock().unwrap();
                             app_unlocked.add_message(CustomMessage {
                                 sender: from,
                                 content: text,
-                                timestamp: chrono::Local::now(),
+                                timestamp: timestamp,
                                 receiver: my_id_for_reader,
                             });
                             //println!("Reader thread MyApp ptr: {:p}", &*app_unlocked);
                         }
-                        Ok(S2C::GroupMsg { from, group, text }) => {
+                        Ok(S2C::GroupMsg { from, group, text ,timestamp}) => {
                             println!("[GRUPPO {group}] {from}: {text}");
                             let mut app = app_state.lock().unwrap();
                             app.messages.entry(group).or_insert_with(Vec::new).push(
@@ -222,7 +222,7 @@ pub async fn connect(
                                     sender: from,
                                     content: text,
                                     receiver: group,
-                                    timestamp: chrono::Local::now(),
+                                    timestamp: timestamp,
                                 },
                             );
                         }
@@ -257,6 +257,13 @@ pub async fn connect(
                             let mut app = app_state.lock().unwrap();
                             app.auth_state = AuthState::NotAuthenticated;
                             app.login_error = Some(reason);
+                        }
+                        Ok(S2C::SendChatMessages { messages }) => {
+                            let mut app = app_state.lock().unwrap();
+                            //
+                        }
+                        Ok(S2C::SendGroupMessages { messages }) => {
+                            //
                         }
                         Err(e) => println!("<< {txt} (non-JSON: {e})"),
                     }

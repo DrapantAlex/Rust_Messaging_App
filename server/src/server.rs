@@ -5,7 +5,7 @@ use std::sync::Arc;
 use tokio::sync::{Mutex, mpsc};
 use uuid::Uuid;
 
-use crate::db;
+use crate::db::{self, clients};
 
 pub type DbPool = crate::db::DbPool; // Riferimento al tipo definito in src/db/mod.rs
 pub type UserId = Uuid; // id utente nel DB (confermato dall’altro branch)
@@ -105,7 +105,7 @@ impl ServerState {
         };
 
         // Chiamo il DB per autenticare l'utente
-        let auth_result = clients::authenticate_user(&self.db, &username, &password).await;
+        let auth_result = clients::authenticate_client(&self.db, &username, &password).await;
 
         match auth_result {
             Ok(Some(user)) => {
@@ -396,9 +396,9 @@ pub async fn process_command(state: Arc<Mutex<ServerState>>, id: ConnectionId, c
                 } else {
                     match other {
                         C2S::Broadcast { text } => st.handle_broadcast(text),
-                        C2S::Dm { to, text } => st.handle_dm(id, to, text),
+                        C2S::Dm { to, text ,timestamp} => st.handle_dm(id, to, text,timestamp),
                         C2S::Leave { group } => st.handle_leave_group(id, group),
-                        C2S::GroupMsg { group, text } => st.handle_group_msg(id, group, text),
+                        C2S::GroupMsg { group, text,timestamp} => st.handle_group_msg(id, group, text),
                         C2S::CreateGroup { id_creator, name, members } => {
                             // QUI in realtà il server dovrebbe usare l’utente loggato, 
                             // non fidarsi di id_creator che manda il client,

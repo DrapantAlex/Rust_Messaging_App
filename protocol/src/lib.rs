@@ -23,8 +23,6 @@ pub enum ClientToServer {
     CreateGroup {id_creator: Uuid, name: String, members: HashSet<Uuid> },
     GetChatMessages { to: Uuid },
     GetGroupMessages { to: Uuid },
-    GroupMsg { group: Uuid, text: String }, //AGGIUNGERE IL TIMESTAMP
-    CreateGroup {id_creator: Uuid, name: String, members: Vec<Uuid> },
     Login { username: String, password: String },
 }
 
