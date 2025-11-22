@@ -9,7 +9,7 @@ use tokio_tungstenite::{accept_async, tungstenite::Message};
 use uuid::Uuid; // libreria per generare id
 
 mod server;
-use server::{ServerState, ClientId, GroupId, Tx, JoinError};
+use server::{ServerState, ConnectionId, Tx, };
 
 mod hub;
 use hub::AdminHub;

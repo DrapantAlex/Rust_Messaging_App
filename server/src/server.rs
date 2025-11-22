@@ -1,13 +1,15 @@
-use chrono::DateTime;
+use chrono::Local;
 use protocol::{ClientToServer as C2S, ServerToClient as S2C};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use tokio::sync::{Mutex, mpsc};
-use uuid::{ Uuid,};
-use crate::db::{groups, messages, clients};
+use uuid::Uuid;
+
+use crate::db;
 
 pub type DbPool = crate::db::DbPool; // Riferimento al tipo definito in src/db/mod.rs
-pub type ClientId = Uuid;
+pub type UserId = Uuid; // id utente nel DB (confermato dall’altro branch)
+pub type ConnectionId = Uuid; // id della connessione WebSocket
 pub type GroupId = Uuid;
 pub type Tx = mpsc::UnboundedSender<String>;
 
@@ -20,11 +22,19 @@ pub enum ServerAction {
     DoNothing,
 }
 
+pub struct Session {
+    pub user_id: UserId,        
+    pub username: String,
+}
+
 pub struct ServerState {
-    // sono diversi da quelli nel db: nel db TUTTI gli utenti autenticati
-    clients: HashMap<ClientId, Tx>, // client -> canale verso il suo write_task (per poter inviare il messaggio al client)
-    groups: HashMap<GroupId, HashSet<ClientId>>, // gruppo -> membri
+    //clients -> Connessione client-server tra tutti i client che vogliono comunicare con il server.
+    //           Server mappa ogni client che vuole connettersi associandogli un id ed un canale di connessione (senza necessità di autenticarsi).
+    clients: HashMap<ConnectionId, Tx>, // client -> canale verso il suo write_task (per poter inviare il messaggio al client)
+    groups: HashMap<GroupId, HashSet<ConnectionId>>, // gruppo -> membri
     db: DbPool,
+    //sessions -> Collezione di tutti i client autenticati
+    sessions: HashMap<ConnectionId, Session> 
 }
 
 #[derive(Debug)]
@@ -38,68 +48,171 @@ impl ServerState {
             clients: HashMap::new(),
             groups: HashMap::new(),
             db,
+            sessions: HashMap::new()
         }
     }
 
-    pub fn clients_ref(&self) -> &HashMap<ClientId, Tx> {
+    pub fn clients_ref(&self) -> &HashMap<ConnectionId, Tx> {
         &self.clients
     }
 
-    pub fn groups_ref(&mut self) -> &HashMap<GroupId, HashSet<ClientId>> {
+    pub fn groups_ref(&mut self) -> &HashMap<GroupId, HashSet<ConnectionId>> {
         &self.groups
     }
 
-    pub fn groups_ref_mut(&mut self) -> &mut HashMap<GroupId, HashSet<ClientId>> {
+    pub fn groups_ref_mut(&mut self) -> &mut HashMap<GroupId, HashSet<ConnectionId>> {
         &mut self.groups
     }
 
-    pub fn members_ref(&self, g: &GroupId) -> Option<&HashSet<ClientId>> {
+    pub fn members_ref(&self, g: &GroupId) -> Option<&HashSet<ConnectionId>> {
         self.groups.get(g)
     }
 
-    pub fn add_client(&mut self, id: ClientId, tx: Tx) {
+    pub fn add_client(&mut self, id: ConnectionId, tx: Tx) {
         self.clients.insert(id, tx);
     }
 
-    pub fn remove_client(&mut self, id: ClientId) {
+    pub fn remove_client(&mut self, id: ConnectionId) {
         self.clients.remove(&id);
+        self.sessions.remove(&id);
         for m in self.groups.values_mut() {
             m.remove(&id);
         }
         self.groups.retain(|_, m| !m.is_empty());
     }
 
-    async fn handle_dm(&self, from: ClientId, to: ClientId, text: String, timestamp: DateTime<chrono::Local>) -> ServerAction {
-        let db_result = messages::save_message(&self.db, from, to, text, timestamp).await;
-        match db_result {
-            Ok(()) => {
-                if let Some(target_tx) = self.clients.get(&to) {
-                    let payload = serde_json::to_string(&S2C::Dm { from, text, timestamp}).unwrap();
-                    ServerAction::SendToOne(target_tx.clone(), payload)
-                } else {
-                    // Il destinatario non è stato trovato
-                    self.send_error_to(
-                        from,
-                        format!("Destinatario {} non trovato!", to),
-                    )
+    pub fn is_authenticated(&self, client_id: ConnectionId) -> bool {
+        self.sessions.contains_key(&client_id)
+    }
+
+    pub fn get_session(&self, client_id: ConnectionId) -> Option<&Session> {
+        self.sessions.get(&client_id)
+    }
+
+    pub async fn handle_login(
+        &mut self,
+        client_id: ConnectionId,
+        username: String,
+        password: String,
+    ) {
+        //Recupero il sender (Tx) associato a quella connessione
+        let tx = match self.clients.get(&client_id).cloned() {
+            Some(tx) => tx,
+            None => {
+                // Il client si è disconnesso
+                return;
+            }
+        };
+
+        // Chiamo il DB per autenticare l'utente
+        let auth_result = clients::authenticate_user(&self.db, &username, &password).await;
+
+        match auth_result {
+            Ok(Some(user)) => {
+                //Login OK: aggiorno la sessione in memoria
+                self.sessions.insert(
+                    client_id,
+                    Session {
+                        user_id: user.id_client,
+                        username: user.username.clone(),
+                    },
+                );
+
+                //Invio LoginSuccess al client
+                let msg = S2C::LoginSuccess {
+                    user_id: user.id_client,
+                    username: user.username,
+                };
+
+                if let Ok(payload) = serde_json::to_string(&msg) {
+                    let _ = tx.send(payload);
                 }
-            },
+            }
+            Ok(None) => {
+                //Credenziali errate
+                let msg = S2C::LoginFailed {
+                    reason: "Username o password non validi".into(),
+                };
+
+                if let Ok(payload) = serde_json::to_string(&msg) {
+                    let _ = tx.send(payload);
+                }
+            }
             Err(e) => {
-                let action = self.send_error_to(from, "Messaggio DM non inviato correttamente!".to_string());
-                return action;
-            } 
+                //Errore interno (DB, ecc.)
+                eprintln!("Errore DB durante login: {e:?}");
+
+                let msg = S2C::Err {
+                    text: "Errore interno durante il login".into(),
+                };
+
+                if let Ok(payload) = serde_json::to_string(&msg) {
+                    let _ = tx.send(payload);
+                }
+            }
         }
+    }
+
+    pub async fn handle_dm(
+        &self,
+        from: ConnectionId,
+        to: UserId,
+        text: String,
+        timestamp: DateTime<Local>, // o Local se il DB è ancora così
+    ) -> ServerAction {
+        let session = match self.get_session(from) {
+            Some(s) => s,
+            None => {
+                return self.send_error_to(from, "Non autenticato".into());
+            }
+        };
+        let from_user: UserId = session.user_id;
+
+        //Salva SEMPRE il messaggio nel DB
+        if let Err(e) = messages::save_message(&self.db, from_user, to, text.clone(), timestamp).await {
+            eprintln!("Errore salvataggio DM in DB (from={from}, to={to}): {e:?}");
+            return self.send_error_to(
+                from,
+                "Errore interno: impossibile salvare il messaggio.".to_string(),
+            );
+        }
+
+        //Prova a inoltrarlo in tempo reale se il destinatario è online
+        let targets: Vec<Tx> = self
+                .sessions
+                .iter()
+                .filter(|(_, sess)| sess.user_id == to)
+                .filter_map(|(conn_id, _)| self.clients.get(conn_id).cloned())
+                .collect();
+
+            // Nessuna connessione attiva per quell'utente: il messaggio resta solo nel DB
+            if targets.is_empty() {
+                return ServerAction::DoNothing;
+            }
+
+            //Inoltro in tempo reale a tutte le sue connessioni
+            let payload = serde_json::to_string(&S2C::Dm {
+                // QUI devi decidere cosa significa `from` nel protocollo:
+                // - se è l'ID UTENTE → usa `from_user`
+                // - se è l'ID CONNESSIONE → usa `from_conn`
+                from: from_user,
+                text,
+                timestamp,
+            })
+            .expect("serializzazione S2C::Dm");
+
+            ServerAction::SendTo(targets, payload)
     }
 
     async fn handle_create_group(
         &mut self,
-        creator_id: ClientId,
+        creator_id: ConnectionId,
         name: String,
-        members: HashSet<ClientId>,
+        members: HashSet<ConnectionId>,
     ) -> ServerAction {
         let new_group_id = GroupId::new_v4();
 
-        let mut final_member_set: HashSet<ClientId> = members.into_iter().collect();
+        let mut final_member_set: HashSet<ConnectionId> = members.into_iter().collect();
         final_member_set.insert(creator_id);
 
         let db_result = groups::create_group(&self.db, members).await;
@@ -112,7 +225,7 @@ impl ServerState {
                     name, new_group_id, creator_id
                 );
 
-                let final_members_vec: HashSet<ClientId> = final_member_set.iter().cloned().collect();
+                let final_members_vec: HashSet<ConnectionId> = final_member_set.iter().cloned().collect();
 
                 // Manda il GroupCreated solo al creatore del gruppo
                 let payload = serde_json::to_string(&S2C::GroupCreated {
@@ -155,79 +268,73 @@ impl ServerState {
         }
     }
 
-    async fn handle_leave_group(&mut self, client_id: ClientId, group_id: GroupId) -> ServerAction {
-        let db_result = groups::leave_group(&self.db, client_id, group_id).await;
-        match db_result {
-            Ok(()) => {
-                if let Some(members) = self.groups.get_mut(&group_id) {
-                    members.remove(&client_id);
-                }
-                // Pulisce i gruppi vuoti. Operazione silenziosa.
-                self.groups.retain(|_, members| !members.is_empty());
-                ServerAction::DoNothing
-            },
-            Err(e) => {
-                let action = self.send_error_to(client_id, format!("Gruppo {} non abbandonato correttamente!", group_id));
-                return action;
-            }
+    fn handle_leave_group(&mut self, client_id: ConnectionId, group_id: GroupId) -> ServerAction {
+        if let Some(members) = self.groups.get_mut(&group_id) {
+            members.remove(&client_id);
         }
+        // Pulisce i gruppi vuoti. Operazione silenziosa.
+        self.groups.retain(|_, members| !members.is_empty());
+        ServerAction::DoNothing
     }
 
-    async fn handle_group_msg(&self, from: ClientId, group_id: GroupId, text: String, timestamp: DateTime<chrono::Local>) -> ServerAction {
-        let db_result = groups::save_message_for_group(&self.db, from, group_id, text, timestamp).await;
-        match db_result {
-            Ok(()) => {
-                // Verifica l'esistenza del gruppo e l'appartenenza del mittente
-                let is_member = self.groups.get(&group_id).map_or(false, |m| m.contains(&from));
-
-                if !is_member {
-                    return self.send_error_to(from, "Gruppo inesistente o non sei membro".to_string());
-                }
-                let payload = serde_json::to_string(&S2C::GroupMsg { from, group: group_id, text, timestamp}).unwrap();
-
-                // .unwrap() è sicuro perché abbiamo già verificato l'esistenza del gruppo
-                let members = self.groups.get(&group_id).unwrap();
-
-                let targets = members
-                    .iter()
-                    .filter(|&&cid| cid != from)
-                    .filter_map(|cid| self.clients.get(cid).cloned())
-                    .collect();
-
-                ServerAction::SendTo(targets, payload)
-            },
-            Err(e) => {
-                let action = self.send_error_to(from, format!("Messaggio al gruppo {} non inviato correttamente!", group_id));
-                return action;
+    pub async fn handle_group_msg(
+        &self,
+        from_conn: ConnectionId,
+        group: GroupId,
+        text: String,
+        timestamp: DateTime<Local>,
+    ) -> ServerAction {
+        let session = match self.get_session(from_conn) {
+            Some(s) => s,
+            None => {
+                return self.send_error_to(from_conn, "Non autenticato".into());
             }
+        };
+        let from_user: UserId = session.user_id;
+
+        //Verifica che il gruppo esista e che il mittente sia membro.
+        let members_conn = match self.groups.get(&group) {
+            Some(m) if m.contains(&from_conn) => m,
+            _ => {
+                return self.send_error_to(
+                    from_conn,
+                    "Gruppo inesistente o non sei membro".to_string(),
+                );
+            }
+        };
+
+        // Salva SEMPRE il messaggio nel DB.
+        if let Err(e) = messages::save_group_message(&self.db, from_user, group, text.clone(), timestamp).await {
+            eprintln!(
+                "Errore salvataggio messaggio gruppo (user={from_user}, group={group}): {e:?}"
+            );
+            return self.send_error_to(
+                from_conn,
+                "Errore interno: impossibile salvare il messaggio di gruppo.".to_string(),
+            );
         }
-    }
 
-    async fn handle_load_chat(&self, from: ClientId, to: ClientId) -> ServerAction {
-        match messages::get_mess_from_ids(&self.db, from, to).await {
-            Ok(msgs) => {
-                let payload = serde_json::to_string(&S2C::SendChatMessages {
-                    messages: msgs,
-                }).unwrap();
+        // 4. Costruisci il payload del messaggio (usa l'ID UTENTE come "from")
+        let payload = serde_json::to_string(&S2C::GroupMsg {
+            from: from_user,
+            group,
+            text,
+            timestamp,
+        })
+        .expect("serializzazione S2C::GroupMsg");
 
-                let target = self.clients.get(&from).unwrap().clone();
-                ServerAction::SendToOne(target, payload)
-            }
-            Err(e) => self.send_error_to(from, "Impossibile caricare la cronologia".into()),
-        }
-    }
+        // 5. Trova TUTTE le connessioni online dei membri del gruppo (id utente → connessioni WS)
+        let targets: Vec<Tx> = members_conn
+            .iter()
+            .filter(|&&conn_id| conn_id != from_conn) // niente echo al mittente
+            .filter_map(|&conn_id| self.clients.get(&conn_id).cloned())
+            .collect();
 
-    async fn handle_load_group_chat(&self, from: ClientId, group_id: GroupId) -> ServerAction {
-        match messages::get_all_mess_of_group(&self.db, group_id).await {
-            Ok(msgs) => {
-                let payload = serde_json::to_string(&S2C::SendGroupMessages {
-                    messages: msgs,
-                }).unwrap();
-
-                let target = self.clients.get(&from).unwrap().clone();
-                ServerAction::SendToOne(target, payload)
-            }
-            Err(e) => self.send_error_to(from, "Impossibile caricare la cronologia".into()),
+        // 6. Se nessuno è online → OK, messaggio persistito
+        if targets.is_empty() {
+            ServerAction::DoNothing
+        } else {
+            ServerAction::SendTo(targets, payload)
         }
     }
 
@@ -238,7 +345,7 @@ impl ServerState {
         ServerAction::SendTo(targets, payload)
     }
 
-    pub fn send_error_to(&self, client_id: ClientId, error_text: String) -> ServerAction {
+    pub fn send_error_to(&self, client_id: ConnectionId, error_text: String) -> ServerAction {
         if let Some(tx) = self.clients.get(&client_id) {
             let payload = serde_json::to_string(&S2C::Err { text: error_text }).unwrap();
             ServerAction::SendToOne(tx.clone(), payload)
@@ -248,7 +355,7 @@ impl ServerState {
         }
     }
 
-    pub fn get_client_list(&self) -> HashSet<ClientId> {
+    pub fn get_client_list(&self) -> HashSet<ConnectionId> {
         self.clients.keys().cloned().collect()
     }
 
@@ -271,48 +378,62 @@ impl ServerState {
     }
 }
 
-pub async fn process_command(state: Arc<Mutex<ServerState>>, id: ClientId, cmd: C2S) {
-    let action = {
-        let mut st = state.lock().await;
-        match cmd {
-            C2S::Broadcast { text } => st.handle_broadcast(text),
-            C2S::Dm { to, text , timestamp} => st.handle_dm(id, to, text, timestamp),
-            C2S::Leave { group } => st.handle_leave_group(id, group),
-            C2S::GroupMsg { group, text , timestamp} => st.handle_group_msg(id, group, text, timestamp),
-            C2S::CreateGroup {
-                id_creator,
-                name,
-                members,
-            } => st.handle_create_group(id_creator, name, members),
-            C2S::GetChatMessages { to } => st.handle_load_chat(id, to),
-            C2S::GetGroupMessages { to } => st.handle_load_group_chat(id,to),
-            // Gestire eventuali altri comandi
-            _ => ServerAction::DoNothing,
+pub async fn process_command(state: Arc<Mutex<ServerState>>, id: ConnectionId, cmd: C2S) {
+    match cmd {
+        C2S::Login { username, password } => {
+            let mut st = state.lock().await;
+            ServerState::handle_login(&mut st, id, username, password).await;
         }
-    };
+        other => {
+            // Tutti gli altri comandi passano da qui
+            let action = {
+                let mut st = state.lock().await;
 
-    // ho modificato questa parte. Ho aggiunto una specie di "stack" (actions_to_process) che gestisce il caso in cui ci sono più azioni da eseguire
-    // come ad esempio nel caso del join e group created. La funzione handle_create_group aggiunge due azioni diverse che vengono eseguite tramite la 
-    // ServerAction::Multiple
+                // blocca se non loggato
+                if !st.is_authenticated(id) {
+                    // ritorna una ServerAction che manda un errore a quel client
+                    st.send_error_to(id, "Devi effettuare il login prima di usare questa operazione".into())
+                } else {
+                    match other {
+                        C2S::Broadcast { text } => st.handle_broadcast(text),
+                        C2S::Dm { to, text } => st.handle_dm(id, to, text),
+                        C2S::Leave { group } => st.handle_leave_group(id, group),
+                        C2S::GroupMsg { group, text } => st.handle_group_msg(id, group, text),
+                        C2S::CreateGroup { id_creator, name, members } => {
+                            // QUI in realtà il server dovrebbe usare l’utente loggato, 
+                            // non fidarsi di id_creator che manda il client,
+                            // ma questo è un refactoring a parte.
+                            st.handle_create_group(id_creator, name, members)
+                        }
+                        _ => ServerAction::DoNothing,
+                    }
+                }
+            };
 
-    let mut actions_to_process = vec![action];
-    while let Some(current_action) = actions_to_process.pop() {
-        match current_action {
-            ServerAction::SendTo(targets, payload) => {
-                for tx in targets {
-                    // L'invio potrebbe fallire se il client si è disconnesso
-                    let _ = tx.send(payload.clone());
+            // ho modificato questa parte. Ho aggiunto una specie di "stack" (actions_to_process) che gestisce il caso in cui ci sono più azioni da eseguire
+            // come ad esempio nel caso del join e group created. La funzione handle_create_group aggiunge due azioni diverse che vengono eseguite tramite la 
+            // ServerAction::Multiple
+
+            let mut actions_to_process = vec![action];
+            while let Some(current_action) = actions_to_process.pop() {
+                match current_action {
+                    ServerAction::SendTo(targets, payload) => {
+                        for tx in targets {
+                            // L'invio potrebbe fallire se il client si è disconnesso
+                            let _ = tx.send(payload.clone());
+                        }
+                    }
+                    ServerAction::SendToOne(target, payload) => {
+                        let _ = target.send(payload);
+                    }
+                    ServerAction::Multiple(actions) => {
+                        for action in actions.into_iter().rev() {
+                            actions_to_process.push(action);
+                        }
+                    }
+                    ServerAction::DoNothing => {}
                 }
             }
-            ServerAction::SendToOne(target, payload) => {
-                let _ = target.send(payload);
-            }
-            ServerAction::Multiple(actions) => {
-                for action in actions.into_iter().rev() {
-                    actions_to_process.push(action);
-                }
-            }
-            ServerAction::DoNothing => {}
         }
     }
 }
