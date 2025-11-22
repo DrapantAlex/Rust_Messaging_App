@@ -6,3 +6,4 @@ edition = "2024"
 [dependencies]
 serde = { workspace = true }
 uuid  = { workspace = true }
+chrono = { version = "0.4", features = ["serde", "clock"] }
