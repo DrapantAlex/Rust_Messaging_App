@@ -121,7 +121,7 @@ pub async fn get_all_client_by_idgroup(
 }
 
 // abbandonare un group (forse) -> eliminare dal db la corrispondenza
-pub  async fn leave_group(
+pub async fn leave_group(
     pool: &DbPool,
     id_client: Uuid,
     id_group: Uuid

@@ -4,15 +4,33 @@ use super::DbPool;
 use sqlx::sqlite::SqliteRow;
 
 
+use protocol::Message;
+use chrono::DateTime;
 
 #[derive(Debug, Clone, FromRow, serde::Serialize)]
-pub struct Messages {
+pub struct DbMessage {
     pub id_text: i32,
     pub id_from: Uuid,
     pub id_client_to: Option<Uuid>,
     pub id_group: Option<Uuid>,
     pub text: String,
     pub timestamp: String
+}
+
+impl From<DbMessage> for protocol::Message {
+    fn from(db: DbMessage) -> Self {
+         let timestamp = DateTime::parse_from_rfc3339(&db.timestamp)
+            .expect("timestamp nel DB non valido")
+            .with_timezone(&chrono::Local);
+
+        protocol::Message {
+            id_text: db.id_text,
+            from: db.id_from,
+            to: db.id_client_to,
+            text: db.text,
+            timestamp,
+        }
+    }
 }
 
 // api per messages
@@ -26,12 +44,10 @@ pub struct Messages {
 
 pub async fn get_mess_from_ids(
     pool: &DbPool,
-    id_client_from: Uuid,
-    id_client_to: Uuid    
-) -> Result<Vec<Messages>, sqlx::Error> {
-    println!("le variabili in ordine  [{}], [{}]",id_client_from,id_client_to);
-
-    let messages = sqlx::query(
+    id_client_from: i32, // Deve essere i32 per INTEGER
+    id_client_to: i32    // Deve essere i32 per INTEGER
+) -> Result<Vec<protocol::Message>, sqlx::Error> {
+    let messages = sqlx::query_as::<_,DbMessage>(
         "
         SELECT id_text, id_from, id_client_to, text, timestamp
         FROM messages
@@ -64,7 +80,7 @@ pub async fn get_mess_from_ids(
         })
     }).fetch_all(pool)
     .await?;
-    Ok(messages) 
+    Ok(messages.into_iter().map(protocol::Message::from).collect()) 
 }
 
 // aggiungere al database il messaggio (id_client_to puo essere anche un gruppo)
@@ -74,7 +90,7 @@ pub async fn save_message(
     id_client_to: Option<Uuid>,
     id_group: Option<Uuid>,
     text: String,
-    timestamp: chrono::DateTime<chrono::Local>
+    timestamp: DateTime<chrono::Local>
 )-> Result<(), sqlx::Error>{
     let timestamp_string = timestamp.to_rfc3339();
     let _ = sqlx::query(
@@ -131,5 +147,5 @@ pub async fn get_all_mess_of_group(
         .fetch_all(pool) 
         .await?;
 
-         return Ok(messages);
+    Ok(messages.into_iter().map(protocol::Message::from).collect()) 
 }
