@@ -5,7 +5,7 @@ use std::sync::Arc;
 use tokio::sync::{Mutex, mpsc};
 use uuid::Uuid;
 
-use crate::db::{self, clients};
+use crate::db;
 
 pub type DbPool = crate::db::DbPool; // Riferimento al tipo definito in src/db/mod.rs
 pub type UserId = Uuid; // id utente nel DB (confermato dall’altro branch)
@@ -105,7 +105,7 @@ impl ServerState {
         };
 
         // Chiamo il DB per autenticare l'utente
-        let auth_result = clients::authenticate_client(&self.db, &username, &password).await;
+        let auth_result = clients::authenticate_user(&self.db, &username, &password).await;
 
         match auth_result {
             Ok(Some(user)) => {
