@@ -1,11 +1,11 @@
-use chrono::Local;
+use chrono::DateTime;
 use protocol::{ClientToServer as C2S, ServerToClient as S2C};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use tokio::sync::{Mutex, mpsc};
 use uuid::Uuid;
 
-use crate::db;
+use crate::db::{clients, groups, messages};
 
 pub type DbPool = crate::db::DbPool; // Riferimento al tipo definito in src/db/mod.rs
 pub type UserId = Uuid; // id utente nel DB (confermato dall’altro branch)
@@ -105,30 +105,30 @@ impl ServerState {
         };
 
         // Chiamo il DB per autenticare l'utente
-        let auth_result = clients::authenticate_user(&self.db, &username, &password).await;
+        let auth_result = clients::authenticate_client(&self.db, username, password).await;
 
         match auth_result {
-            Ok(Some(user)) => {
+            Ok(user) => {
                 //Login OK: aggiorno la sessione in memoria
                 self.sessions.insert(
                     client_id,
                     Session {
                         user_id: user.id_client,
-                        username: user.username.clone(),
+                        username: user.nome_utente.clone(),
                     },
                 );
 
                 //Invio LoginSuccess al client
                 let msg = S2C::LoginSuccess {
                     user_id: user.id_client,
-                    username: user.username,
+                    username: user.nome_utente,
                 };
 
                 if let Ok(payload) = serde_json::to_string(&msg) {
                     let _ = tx.send(payload);
                 }
             }
-            Ok(None) => {
+            Err(str) => {
                 //Credenziali errate
                 let msg = S2C::LoginFailed {
                     reason: "Username o password non validi".into(),
@@ -158,7 +158,7 @@ impl ServerState {
         from: ConnectionId,
         to: UserId,
         text: String,
-        timestamp: DateTime<Local>, // o Local se il DB è ancora così
+        timestamp: DateTime<chrono::Local>, // o Local se il DB è ancora così
     ) -> ServerAction {
         let session = match self.get_session(from) {
             Some(s) => s,
@@ -169,7 +169,7 @@ impl ServerState {
         let from_user: UserId = session.user_id;
 
         //Salva SEMPRE il messaggio nel DB
-        if let Err(e) = messages::save_message(&self.db, from_user, to, text.clone(), timestamp).await {
+        if let Err(e) = messages::save_message(&self.db, from_user, Some(to), None, text.clone(), timestamp).await {
             eprintln!("Errore salvataggio DM in DB (from={from}, to={to}): {e:?}");
             return self.send_error_to(
                 from,
@@ -215,7 +215,7 @@ impl ServerState {
         let mut final_member_set: HashSet<ConnectionId> = members.into_iter().collect();
         final_member_set.insert(creator_id);
 
-        let db_result = groups::create_group(&self.db, members).await;
+        let db_result = groups::create_group(&self.db, new_group_id, &name).await;
         match db_result {
             Ok(()) => {
                 // Salva il nuovo gruppo nello stato del server.
@@ -282,7 +282,7 @@ impl ServerState {
         from_conn: ConnectionId,
         group: GroupId,
         text: String,
-        timestamp: DateTime<Local>,
+        timestamp: DateTime<chrono::Local>,
     ) -> ServerAction {
         let session = match self.get_session(from_conn) {
             Some(s) => s,
@@ -304,7 +304,7 @@ impl ServerState {
         };
 
         // Salva SEMPRE il messaggio nel DB.
-        if let Err(e) = messages::save_group_message(&self.db, from_user, group, text.clone(), timestamp).await {
+        if let Err(e) = messages::save_group_message(&self.db, from_user, None, Some(group), text.clone(), timestamp).await {
             eprintln!(
                 "Errore salvataggio messaggio gruppo (user={from_user}, group={group}): {e:?}"
             );
