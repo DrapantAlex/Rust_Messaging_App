@@ -15,7 +15,7 @@ pub struct Groups {
 pub async fn create_group(
     pool: &DbPool,
     id_group: Uuid,
-    nome_gruppo: String
+    nome_gruppo: &String
 )-> Result<(),sqlx::Error>{
     let _ = sqlx::query(
         "
