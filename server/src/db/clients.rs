@@ -25,7 +25,7 @@ pub async fn get_all_clients(pool: &DbPool) -> Result<Vec<Clients>, sqlx::Error>
 }
 
 // aggiungere nuovo client 
-/// Registra un nuovo client (gestisce hashing della password internamente)
+/// Registra un nuovo client (gestisce hashing della password chiaamndo helper)
 pub async fn register_client(
     pool: &DbPool,
     nome_utente: String,
@@ -153,7 +153,7 @@ async fn _insert_client(
 fn _generate_salt() -> String {
     use rand::Rng;
     let mut rng = rand::thread_rng();
-    let mut salt = vec![0u8; 16];
+    let mut salt = [0u8; 16];
     rng.fill(&mut salt);
     //let salt = rng.gen::<[u8; 16]>();
     hex::encode(salt)
