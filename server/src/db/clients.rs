@@ -36,18 +36,18 @@ pub async fn register_client(
         return Err("Username troppo corto".into());
     }
     
-    // 2. Controllo se esiste già
+    //Controllo se esiste già
     if username_exists(pool, &nome_utente).await.map_err(|e| e.to_string())? {
         return Err("Username già esistente".into());
     }
     
-    // 3. Genera salt
+    // Genera salt
     let salt = _generate_salt();
     
-    // 4. Hash password
+    // Hash password
     let password_hash = _hash_password(&password, &salt);
     
-    // 5. Inserisci nel DB
+    // inserisci nel DB
     _insert_client(pool, nome_utente, password_hash, salt)
         .await
         .map_err(|e| e.to_string())
@@ -90,7 +90,7 @@ pub async fn get_client_by_username(
 
 
 /// eliminare un client
-pub async fn delete_client(pool: &DbPool, id_client: i32) -> Result<(), sqlx::Error> {
+pub async fn delete_client(pool: &DbPool, id_client: Uuid) -> Result<(), sqlx::Error> {
     sqlx::query("DELETE FROM Clients WHERE id_client = ?")
         .bind(id_client)
         .execute(pool)
