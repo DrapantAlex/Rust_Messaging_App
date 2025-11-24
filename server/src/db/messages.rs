@@ -26,7 +26,7 @@ impl From<DbMessage> for protocol::Message {
         protocol::Message {
             id_text: db.id_text,
             from: db.id_from,
-            to: db.id_client_to,
+            to: db.id_client_to.unwrap(),
             text: db.text,
             timestamp,
         }
@@ -44,23 +44,25 @@ impl From<DbMessage> for protocol::Message {
 
 pub async fn get_mess_from_ids(
     pool: &DbPool,
-    id_client_from: i32, // Deve essere i32 per INTEGER
-    id_client_to: i32    // Deve essere i32 per INTEGER
+    id_client_from: Uuid, // Deve essere i32 per INTEGER
+    id_client_to: Uuid    // Deve essere i32 per INTEGER
 ) -> Result<Vec<protocol::Message>, sqlx::Error> {
-    let messages = sqlx::query_as::<_,DbMessage>(
-        "
-        SELECT id_text, id_from, id_client_to, text, timestamp
-        FROM messages
-        WHERE (id_from = ? AND id_client_to = ?)
-                OR
-                (id_from = ? AND id_client_to = ?)
-        ORDER BY timestamp ASC
-        ")
-    .bind(id_client_from.to_string())
-    .bind(id_client_to.to_string())
-    .bind(id_client_to.to_string())
-    .bind(id_client_from.to_string())
-    .try_map(|row: SqliteRow| {
+        println!("le variabili in ordine  [{}], [{}]",id_client_from,id_client_to);
+
+        let messages = sqlx::query(
+            "
+            SELECT id_text, id_from, id_client_to, text, timestamp
+            FROM messages
+            WHERE (id_from = ? AND id_client_to = ?)
+                    OR
+                    (id_from = ? AND id_client_to = ?)
+            ORDER BY timestamp ASC
+            ")
+        .bind(id_client_from.to_string())
+        .bind(id_client_to.to_string())
+        .bind(id_client_to.to_string())
+        .bind(id_client_from.to_string())
+        .try_map(|row: SqliteRow| {
         // prendo la string dalla riga (TEXT = String)
         let from_str: String = row.try_get("id_from")?;
         let to_str: String = row.try_get("id_client_to")?;
@@ -70,7 +72,7 @@ pub async fn get_mess_from_ids(
         let uuid_to = Uuid::parse_str(&to_str).unwrap_or_default();
 
         // creo oggetto (invece che usare query_as::<_,Messages> perchè non fa il parsing da solo) 
-        Ok(Messages {
+        Ok(DbMessage {
             id_text: row.try_get("id_text")?,
             id_from: uuid_from,       
             id_client_to: Some(uuid_to),   
@@ -114,7 +116,7 @@ pub async fn save_message(
 pub async fn get_all_mess_of_group(
     pool: &DbPool,
     id_group: Uuid 
-)-> Result<Vec<Messages>,sqlx::Error>{
+)-> Result<Vec<Message>,sqlx::Error>{
     let messages = sqlx::query(
         "
             SELECT id_text, id_from, id_client_to, id_group, text, timestamp
@@ -135,7 +137,7 @@ pub async fn get_all_mess_of_group(
         let uuid_group = Uuid::parse_str(&group_str).unwrap_or_default();
 
         // creo oggetto (invece che usare query_as::<_,Messages> perchè non fa il parsing da solo) 
-        Ok(Messages {
+        Ok(DbMessage {
             id_text: row.try_get("id_text")?,
             id_from: uuid_from,       
             id_client_to: None,   

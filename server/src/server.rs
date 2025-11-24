@@ -261,19 +261,48 @@ impl ServerState {
 
                 ServerAction::Multiple(vec![action1, action2])
             },
-            Err(e) => {
+            Err(_) => {
                 let action = self.send_error_to(creator_id, "Gruppo non creato correttamente!".to_string());
                 return action;
             }
         }
     }
 
-    fn handle_leave_group(&mut self, client_id: ConnectionId, group_id: GroupId) -> ServerAction {
-        if let Some(members) = self.groups.get_mut(&group_id) {
-            members.remove(&client_id);
+    async fn handle_leave_group(
+        &mut self,
+        client_conn_id: ConnectionId,
+        group_id: GroupId,
+    ) -> ServerAction {
+        // 1. Se la connessione è autenticata, prendo l'ID utente per aggiornale il DB
+        if let Some(session) = self.get_session(client_conn_id) {
+            if let Err(e) = groups::leave_group(&self.db, session.user_id, group_id).await {
+                eprintln!(
+                    "Errore DB durante leave_group (user_id={}, group_id={}): {e:?}",
+                    session.user_id, group_id
+                );
+                // opzionale: puoi mandare un errore al client, invece di DoNothing
+                return self.send_error_to(
+                    client_conn_id,
+                    "Errore interno: impossibile uscire dal gruppo.".to_string(),
+                );
+            }
+        } else {
+            // Non autenticato: in teoria qui non dovresti mai arrivare perché
+            // process_command blocca già i non loggati.
+            return self.send_error_to(
+                client_conn_id,
+                "Devi effettuare il login prima di uscire da un gruppo".into(),
+            );
         }
-        // Pulisce i gruppi vuoti. Operazione silenziosa.
+
+        // 2. Aggiorna lo stato in memoria: rimuovi la connessione dal gruppo
+        if let Some(members) = self.groups.get_mut(&group_id) {
+            members.remove(&client_conn_id);
+        }
+
+        // 3. Rimuovi gruppi vuoti
         self.groups.retain(|_, members| !members.is_empty());
+
         ServerAction::DoNothing
     }
 
@@ -304,7 +333,7 @@ impl ServerState {
         };
 
         // Salva SEMPRE il messaggio nel DB.
-        if let Err(e) = messages::save_group_message(&self.db, from_user, None, Some(group), text.clone(), timestamp).await {
+        if let Err(e) = messages::save_message(&self.db, from_user, None, Some(group), text.clone(), timestamp).await {
             eprintln!(
                 "Errore salvataggio messaggio gruppo (user={from_user}, group={group}): {e:?}"
             );
@@ -396,14 +425,14 @@ pub async fn process_command(state: Arc<Mutex<ServerState>>, id: ConnectionId, c
                 } else {
                     match other {
                         C2S::Broadcast { text } => st.handle_broadcast(text),
-                        C2S::Dm { to, text ,timestamp} => st.handle_dm(id, to, text,timestamp),
-                        C2S::Leave { group } => st.handle_leave_group(id, group),
-                        C2S::GroupMsg { group, text,timestamp} => st.handle_group_msg(id, group, text),
+                        C2S::Dm { to, text ,timestamp} => st.handle_dm(id, to, text,timestamp).await,
+                        C2S::Leave { group } => st.handle_leave_group(id, group).await,
+                        C2S::GroupMsg { group, text,timestamp} => st.handle_group_msg(id, group, text, timestamp).await,
                         C2S::CreateGroup { id_creator, name, members } => {
                             // QUI in realtà il server dovrebbe usare l’utente loggato, 
                             // non fidarsi di id_creator che manda il client,
                             // ma questo è un refactoring a parte.
-                            st.handle_create_group(id_creator, name, members)
+                            st.handle_create_group(id_creator, name, members).await
                         }
                         _ => ServerAction::DoNothing,
                     }
