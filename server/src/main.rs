@@ -9,7 +9,7 @@ use tokio_tungstenite::{accept_async, tungstenite::Message};
 use uuid::Uuid; // libreria per generare id
 
 mod server;
-use server::{ServerState, ConnectionId, Tx, };
+use server::{ConnectionId, ServerState, Tx};
 
 mod hub;
 use hub::AdminHub;
@@ -25,6 +25,10 @@ async fn main() {
     let listener = TcpListener::bind(&addr).await.unwrap();
     println!("Server WebSocket in ascolto su {}", addr);
 
+    tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::DEBUG)
+        .init();
+
     // inizializzo il db
     let db_url = "./src/database1.sqlite";
     let db_pool: DbPool = match db::initialize_db_pool(db_url).await {
@@ -33,9 +37,12 @@ async fn main() {
             pool
         }
         Err(e) => {
-            eprintln!("Errore critico durante l'inizializzazione del database: {}", e);
+            eprintln!(
+                "Errore critico durante l'inizializzazione del database: {}",
+                e
+            );
             // Non possiamo avviare il server senza DB
-            return; 
+            return;
         }
     };
 
@@ -80,11 +87,11 @@ async fn main() {
             admin_hub.publish().await;
 
             // Invia Welcome { id } in JSON
-            let welcome = S2C::Welcome { id };
+            /* let welcome = S2C::Welcome { id };
             ws_write
                 .send(Message::Text(serde_json::to_string(&welcome).unwrap()))
                 .await
-                .expect("Errore invio Welcome");
+                .expect("Errore invio Welcome"); */
 
             // Invio broadcast la nuova lista a tutti i client, visto che se ne è aggiunto uno nuovo
             let state_broadcast = Arc::clone(&state_accept);
@@ -119,12 +126,12 @@ async fn main() {
                         Ok(c) => c,
                         Err(e) => {
                             let st = state_read.lock().await;
-                            let s =  format!("JSON non valido: {e}");
+                            let s = format!("JSON non valido: {e}");
                             st.send_error_to(id, s);
                             continue;
                         }
                     };
-                    
+
                     // 2. Delega al modulo server per l'elaborazione.
                     // Tutta la complessità è nascosta dietro questa singola chiamata.
                     server::process_command(Arc::clone(&state_read), id, cmd).await;
