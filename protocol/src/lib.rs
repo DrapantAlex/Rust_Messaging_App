@@ -30,7 +30,7 @@ pub enum ClientToServer {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ServerToClient {
     Welcome { id: Uuid },
-    Dm { from: Uuid, text: String, timestamp: DateTime<chrono::Local>},
+    Dm { from: String, text: String, timestamp: DateTime<chrono::Local>}, //AGGIUNGERE IL TIMESTAMP
     GroupCreated {id:Uuid, name:String, members: HashSet<Uuid>},
     Join {id:Uuid, name:String, members:HashSet<Uuid>},
     GroupMsg { from: Uuid, group: Uuid, text: String, timestamp: DateTime<chrono::Local>},
