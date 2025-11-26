@@ -162,6 +162,7 @@ impl ServerState {
         };
 
         let from_user: UserId = session.user_id;
+        let from_username = session.username.clone();
 
         let to_user_id: UserId = match clients::get_client_by_username(&self.db, &username).await {
         Ok(Some(client)) => client.id_client, // prendi l'ID dal record DB
@@ -212,7 +213,7 @@ impl ServerState {
             // QUI devi decidere cosa significa `from` nel protocollo:
             // - se è l'ID UTENTE → usa `from_user`
             // - se è l'ID CONNESSIONE → usa `from_conn`
-            from,
+            from: from_username,
             text,
             timestamp,
         })
