@@ -30,22 +30,17 @@ pub struct Session {
 pub struct ServerState {
     //clients -> Connessione client-server tra tutti i client che vogliono comunicare con il server.
     //           Server mappa ogni client che vuole connettersi associandogli un id ed un canale di connessione (senza necessità di autenticarsi).
-    clients: HashMap<ConnectionId, Tx>, // client -> canale verso il suo write_task (per poter inviare il messaggio al client)
+    clients_connection_to_channel: HashMap<ConnectionId, Tx>, // client -> canale verso il suo write_task (per poter inviare il messaggio al client)
     groups: HashMap<GroupId, HashSet<ConnectionId>>, // gruppo -> membri
     db: DbPool,
     //sessions -> Collezione di tutti i client autenticati
     sessions: HashMap<ConnectionId, Session>,
 }
 
-#[derive(Debug)]
-pub enum JoinError {
-    GroupNotFound,
-}
-
 impl ServerState {
     pub fn new(db: DbPool) -> Self {
         Self {
-            clients: HashMap::new(),
+            clients_connection_to_channel: HashMap::new(),
             groups: HashMap::new(),
             db,
             sessions: HashMap::new(),
@@ -53,7 +48,7 @@ impl ServerState {
     }
 
     pub fn clients_ref(&self) -> &HashMap<ConnectionId, Tx> {
-        &self.clients
+        &self.clients_connection_to_channel
     }
 
     pub fn groups_ref(&mut self) -> &HashMap<GroupId, HashSet<ConnectionId>> {
@@ -69,11 +64,11 @@ impl ServerState {
     }
 
     pub fn add_client(&mut self, id: ConnectionId, tx: Tx) {
-        self.clients.insert(id, tx);
+        self.clients_connection_to_channel.insert(id, tx);
     }
 
     pub fn remove_client(&mut self, id: ConnectionId) {
-        self.clients.remove(&id);
+        self.clients_connection_to_channel.remove(&id);
         self.sessions.remove(&id);
         for m in self.groups.values_mut() {
             m.remove(&id);
@@ -91,14 +86,14 @@ impl ServerState {
 
     pub async fn handle_login(
         &mut self,
-        client_id: ConnectionId,
+        connection_id: ConnectionId,
         username: String,
         password: String,
     ) {
         println!("{} - {}", username, password);
 
         //Recupero il sender (Tx) associato a quella connessione
-        let tx = match self.clients.get(&client_id).cloned() {
+        let tx = match self.clients_connection_to_channel.get(&connection_id).cloned() {
             Some(tx) => tx,
             None => {
                 // Il client si è disconnesso
@@ -118,7 +113,7 @@ impl ServerState {
                 println!("OK! Autenticazione riuscita");
                 //Login OK: aggiorno la sessione in memoria
                 self.sessions.insert(
-                    client_id,
+                    connection_id,
                     Session {
                         user_id: user.id_client,
                         username: user.nome_utente.clone(),
@@ -151,12 +146,13 @@ impl ServerState {
         }
     }
 
+    //Sarà il client ad inviare il messaggio direttamente al destinatario con id = id nel DB
     pub async fn handle_dm(
         &self,
         from: ConnectionId,
-        to: UserId,
+        username: String,
         text: String,
-        timestamp: DateTime<chrono::Local>, // o Local se il DB è ancora così
+        timestamp: DateTime<chrono::Local>,
     ) -> ServerAction {
         let session = match self.get_session(from) {
             Some(s) => s,
@@ -164,14 +160,34 @@ impl ServerState {
                 return self.send_error_to(from, "Non autenticato".into());
             }
         };
+
         let from_user: UserId = session.user_id;
 
+        let to_user_id: UserId = match clients::get_client_by_username(&self.db, &username).await {
+        Ok(Some(client)) => client.id_client, // prendi l'ID dal record DB
+        Ok(None) => {
+            // username non trovato nel DB
+            return self.send_error_to(
+                from,
+                format!("Username '{}' non trovato", username),
+            );
+        }
+        Err(e) => {
+            eprintln!("Errore DB in get_client_by_username({}): {:?}", username, e);
+            return self.send_error_to(
+                from,
+                "Errore interno: impossibile trovare l'utente".to_string(),
+            );
+        }
+    };
+        
         //Salva SEMPRE il messaggio nel DB
         if let Err(e) =
-            messages::save_message(&self.db, from_user, Some(to), None, text.clone(), timestamp)
+            messages::save_message(&self.db, from_user, Some(to_user_id), None, text.clone(), timestamp)
                 .await
         {
-            eprintln!("Errore salvataggio DM in DB (from={from}, to={to}): {e:?}");
+            eprint!("{from_user}");
+            eprintln!("Errore salvataggio DM in DB (from={from}, to={to_user_id}): {e:?}");
             return self.send_error_to(
                 from,
                 "Errore interno: impossibile salvare il messaggio.".to_string(),
@@ -182,8 +198,8 @@ impl ServerState {
         let targets: Vec<Tx> = self
             .sessions
             .iter()
-            .filter(|(_, sess)| sess.user_id == to)
-            .filter_map(|(conn_id, _)| self.clients.get(conn_id).cloned())
+            .filter(|(_, sess)| sess.user_id == to_user_id)
+            .filter_map(|(conn_id, _)| self.clients_connection_to_channel.get(conn_id).cloned())
             .collect();
 
         // Nessuna connessione attiva per quell'utente: il messaggio resta solo nel DB
@@ -196,7 +212,7 @@ impl ServerState {
             // QUI devi decidere cosa significa `from` nel protocollo:
             // - se è l'ID UTENTE → usa `from_user`
             // - se è l'ID CONNESSIONE → usa `from_conn`
-            from: from_user,
+            from,
             text,
             timestamp,
         })
@@ -240,7 +256,7 @@ impl ServerState {
                 let target = final_member_set
                     .iter()
                     .filter(|&&cid| cid == creator_id) // PRENDE SOLO IL CREATORE
-                    .filter_map(|cid| self.clients.get(cid).cloned())
+                    .filter_map(|cid| self.clients_connection_to_channel.get(cid).cloned())
                     .collect::<Vec<_>>();
                 let action1 = ServerAction::SendTo(target, payload);
 
@@ -256,7 +272,7 @@ impl ServerState {
                 let targets = final_member_set
                     .iter()
                     .filter(|&&cid| cid != creator_id) //TUTTI TRANNE IL CREATORE
-                    .filter_map(|cid| self.clients.get(cid).cloned())
+                    .filter_map(|cid| self.clients_connection_to_channel.get(cid).cloned())
                     .collect::<Vec<_>>();
 
                 let action2 = ServerAction::SendTo(targets, payload);
@@ -366,7 +382,7 @@ impl ServerState {
         let targets: Vec<Tx> = members_conn
             .iter()
             .filter(|&&conn_id| conn_id != from_conn) // niente echo al mittente
-            .filter_map(|&conn_id| self.clients.get(&conn_id).cloned())
+            .filter_map(|&conn_id| self.clients_connection_to_channel.get(&conn_id).cloned())
             .collect();
 
         // 6. Se nessuno è online → OK, messaggio persistito
@@ -379,12 +395,12 @@ impl ServerState {
 
     fn handle_broadcast(&self, text: String) -> ServerAction {
         let payload = serde_json::to_string(&S2C::Sys { text }).unwrap();
-        let targets = self.clients.values().cloned().collect();
+        let targets = self.clients_connection_to_channel.values().cloned().collect();
         ServerAction::SendTo(targets, payload)
     }
 
     pub fn send_error_to(&self, client_id: ConnectionId, error_text: String) -> ServerAction {
-        if let Some(tx) = self.clients.get(&client_id) {
+        if let Some(tx) = self.clients_connection_to_channel.get(&client_id) {
             let payload = serde_json::to_string(&S2C::Err { text: error_text }).unwrap();
             ServerAction::SendToOne(tx.clone(), payload)
         } else {
@@ -394,13 +410,27 @@ impl ServerState {
     }
 
     pub fn get_client_list(&self) -> HashSet<ConnectionId> {
-        self.clients.keys().cloned().collect()
+        self.clients_connection_to_channel.keys().cloned().collect()
     }
 
-    pub fn broadcast_client_list(&self) {
-        let client_list = self.get_client_list();
+    pub async fn broadcast_client_list(&self) {
+        let client_list = match clients::get_all_clients(&self.db).await {
+            Ok(list) => list,
+            Err(e) => {
+                eprintln!("Errore recupero lista client dal DB: {:?}", e);
+                return;
+            }
+        };
 
-        let update_msg = S2C::UpdateLstClient { list: client_list };
+        let username_set: HashSet<String> = client_list
+            .into_iter()
+            .map(|client| client.nome_utente)
+            .collect();
+
+        let update_msg = S2C::UpdateLstClient {
+            list: username_set,
+        };
+
         let payload = match serde_json::to_string(&update_msg) {
             Ok(p) => p,
             Err(e) => {
@@ -409,8 +439,8 @@ impl ServerState {
             }
         };
 
-        // Invia la lista a tutti i client
-        for tx in self.clients.values() {
+        // 4. Invia la mappa a tutti i client connessi
+        for tx in self.clients_connection_to_channel.values() {
             let _ = tx.send(payload.clone());
         }
     }

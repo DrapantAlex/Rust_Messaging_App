@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashSet};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use chrono::DateTime;
@@ -16,7 +16,7 @@ pub struct Message {
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum ClientToServer {
     Broadcast { text: String },
-    Dm { to: Uuid, text: String, timestamp: DateTime<chrono::Local>}, //AGGIUNGERE IL TIMESTAMP
+    Dm { to: String, text: String, timestamp: DateTime<chrono::Local>}, //AGGIUNGERE IL TIMESTAMP
     Join { group: Uuid },
     Leave { group: Uuid },
     GroupMsg { group: Uuid, text: String, timestamp: DateTime<chrono::Local>}, //AGGIUNGERE IL TIMESTAMP
@@ -30,11 +30,11 @@ pub enum ClientToServer {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ServerToClient {
     Welcome { id: Uuid },
-    Dm { from: Uuid, text: String, timestamp: DateTime<chrono::Local>}, //AGGIUNGERE IL TIMESTAMP
+    Dm { from: Uuid, text: String, timestamp: DateTime<chrono::Local>},
     GroupCreated {id:Uuid, name:String, members: HashSet<Uuid>},
     Join {id:Uuid, name:String, members:HashSet<Uuid>},
-    GroupMsg { from: Uuid, group: Uuid, text: String, timestamp: DateTime<chrono::Local>}, //AGGIUNGERE IL TIMESTAMP
-    UpdateLstClient { list: HashSet<Uuid>},
+    GroupMsg { from: Uuid, group: Uuid, text: String, timestamp: DateTime<chrono::Local>},
+    UpdateLstClient { list: HashSet<String>},
     SendChatMessages {messages: Vec<Message>},
     SendGroupMessages {messages: Vec<Message>},
     LoginSuccess { user_id: Uuid, username: String },

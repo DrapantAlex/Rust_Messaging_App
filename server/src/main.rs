@@ -97,7 +97,7 @@ async fn main() {
             let state_broadcast = Arc::clone(&state_accept);
             tokio::spawn(async move {
                 let st = state_broadcast.lock().await;
-                st.broadcast_client_list();
+                st.broadcast_client_list().await;
             });
 
             // TASK DI SCRITTURA (dal canale interno -> socket del client (S2C)):
