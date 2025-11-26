@@ -87,11 +87,11 @@ async fn main() {
             admin_hub.publish().await;
 
             // Invia Welcome { id } in JSON
-            /* let welcome = S2C::Welcome { id };
+            let welcome = S2C::Welcome { id };
             ws_write
                 .send(Message::Text(serde_json::to_string(&welcome).unwrap()))
                 .await
-                .expect("Errore invio Welcome"); */
+                .expect("Errore invio Welcome");
 
             // Invio broadcast la nuova lista a tutti i client, visto che se ne è aggiunto uno nuovo
             let state_broadcast = Arc::clone(&state_accept);
