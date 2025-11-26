@@ -97,19 +97,30 @@ fn render_side_panel(
     ui.heading(RichText::new("Ruggine").strong().size(32.0));
     ui.separator();
 
+    let my_username = match &state.auth_state {
+        AuthState::Authenticated { username, .. } => username,
+        _ => return, // Non autenticato, esci
+    };
+
     // Sezione Messaggi Diretti
     ui.heading(egui::RichText::new("Chat Dirette").strong().size(18.0));
     egui::ScrollArea::vertical()
         .id_source("dm_scroll")
         .max_height(200.0)
         .show(ui, |ui| {
-            if let Some(client) = client {
-                for id in &state.connected_users {
-                    if id != &client.id {
-                        let is_selected =
-                            state.selected_chat == Some(ChatTarget::DirectMessage(*id));
+            // Estrai l'username corrente dall'auth_state di AppState
+            if let AuthState::Authenticated {
+                username: my_username,
+                ..
+            } = &state.auth_state
+            {
+                for username in &state.connected_users {
+                    // Non mostrare me stesso nella lista
+                    if username != my_username {
+                        let is_selected = state.selected_chat
+                            == Some(ChatTarget::DirectMessage(username.clone()));
 
-                        let mut button = Button::new(format!("{}", id))
+                        let mut button = Button::new(username)
                             .min_size(Vec2::new(ui.available_width(), 50.0))
                             .fill(Color32::WHITE);
 
@@ -119,7 +130,14 @@ fn render_side_panel(
                         }
 
                         if ui.add(button).clicked() {
-                            state.selected_chat = Some(ChatTarget::DirectMessage(*id));
+                            if let Some(client) = client {
+                                let _ = client.sender.send(C2S::GetChatMessages {
+                                    to: username.clone(),
+                                });
+                                state.selected_chat =
+                                    Some(ChatTarget::DirectMessage(username.clone()));
+                            }
+                            state.selected_chat = Some(ChatTarget::DirectMessage(username.clone()));
                         }
                     }
                 }
@@ -163,7 +181,7 @@ fn render_side_panel(
                 .inner_margin(egui::Margin::symmetric(8.0, 15.0))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.label(format!("Il tuo id: {} ", client.id.to_string()));
+                    ui.label(format!("Il tuo id: {} ", my_username));
                 });
 
             let button_new_group =
@@ -190,16 +208,22 @@ fn render_side_panel(
                         ui.label("Nome gruppo:");
                         ui.add(TextEdit::singleline(&mut state.group_name));
                     });
-
+                    let my_username = match &state.auth_state {
+                        AuthState::Authenticated { username, .. } => username,
+                        _ => {
+                            ui.label("Errore: non autenticato");
+                            return;
+                        }
+                    };
                     if let Some(client) = client {
-                        for id in &state.connected_users {
-                            if id != &client.id {
-                                let mut selected = state.group_selected_users.contains(id);
-                                if ui.checkbox(&mut selected, id.to_string()).clicked() {
+                        for username in &state.connected_users {
+                            if username != my_username {
+                                let mut selected = state.group_selected_users.contains(username);
+                                if ui.checkbox(&mut selected, username.to_string()).clicked() {
                                     if selected {
-                                        state.group_selected_users.insert(*id);
+                                        state.group_selected_users.insert(username.clone());
                                     } else {
-                                        state.group_selected_users.remove(id);
+                                        state.group_selected_users.remove(username);
                                     }
                                 }
                             }
@@ -214,7 +238,7 @@ fn render_side_panel(
                                 let _ = client.sender.send(C2S::CreateGroup {
                                     id_creator: client.id,
                                     name: state.group_name.clone(),
-                                    members: state.group_selected_users.iter().copied().collect(),
+                                    members: state.group_selected_users.clone(),
                                 });
                                 state.creating_group = false;
                                 state.group_name.clear();
@@ -231,9 +255,9 @@ fn render_side_panel(
 
 // Funzione per il pannello centrale
 fn render_central_panel(ui: &mut egui::Ui, state: &mut AppState, client: &ClientHandle) {
-    match state.selected_chat {
-        Some(ChatTarget::DirectMessage(user_id)) => {
-            render_dm_chat(ui, &user_id, state, client);
+    match state.selected_chat.clone() {
+        Some(ChatTarget::DirectMessage(username)) => {
+            render_dm_chat(ui, &username, state, client);
         }
         Some(ChatTarget::Group(group_id)) => {
             render_group_chat(ui, &group_id, state, client);
@@ -250,13 +274,22 @@ fn render_central_panel(ui: &mut egui::Ui, state: &mut AppState, client: &Client
 // cosa mostrare quando viene selezionata la chat (destinatario, messaggi vecchi, casella invio)
 fn render_dm_chat(
     ui: &mut egui::Ui,
-    other_id: &Uuid, //ID of the DESTINATARIO
+    other_username: &String, //ID of the DESTINATARIO
     state: &mut AppState,
     client: &ClientHandle,
 ) {
-    render_chat_header(ui, other_id);
+    render_chat_header(ui, &other_username.clone());
     //ui.label(format!("{}", id));    //destinatario chat.
     ui.separator();
+
+    // Estrai l'username una volta sola all'inizio
+    let my_username = match &state.auth_state {
+        AuthState::Authenticated { username, .. } => username,
+        _ => {
+            ui.label("Errore: non autenticato");
+            return;
+        }
+    };
 
     let total_height = ui.available_height();
     let input_height = 80.0; // spazio per casella + bottone
@@ -266,7 +299,7 @@ fn render_dm_chat(
         .max_height(messages_height)
         .stick_to_bottom(true)
         .show(ui, |ui| {
-            render_messages(ui, other_id, &state.messages, &client.id);
+            render_messages(ui, other_username, &state.messages, my_username);
         });
 
     ui.add_space(4.0);
@@ -294,7 +327,7 @@ fn render_dm_chat(
                 .clicked()
                 && !state.input_message.trim().is_empty()
             {
-                invia_messaggio(state, client, other_id, text_edit_id, ui);
+                invia_messaggio(state, client, other_username, text_edit_id, ui);
             }
 
             //////////////////// INVIO CON ENTER (ma non con SHIFT+ENTER)
@@ -308,7 +341,7 @@ fn render_dm_chat(
                 }
 
                 if !state.input_message.trim().is_empty() {
-                    invia_messaggio(state, client, other_id, text_edit_id, ui);
+                    invia_messaggio(state, client, other_username, text_edit_id, ui);
                 }
 
                 // opzionale: se vuoi cancellare il campo dopo invio
@@ -362,17 +395,23 @@ fn render_group_chat(
         .max_height(messages_height)
         .stick_to_bottom(true)
         .show(ui, |ui| {
+            let my_username = match &state.auth_state {
+                AuthState::Authenticated { username, .. } => username.clone(),
+                _ => return, // Non autenticato, esci
+            };
+
             // PRIMA: Calcola i colori (questo può richiedere un borrow mutabile)
-            let user_colors: HashMap<ClientId, Color32> =
-                if let Some(group_messages) = state.messages.get(group_id) {
+            let user_colors: HashMap<String, Color32> =
+                if let Some(group_messages) = state.groupMessages.get(group_id) {
                     group_messages
                         .iter()
-                        .map(|msg| msg.sender)
+                        .map(|msg| msg.sender.clone())
                         .collect::<std::collections::HashSet<_>>()
                         .into_iter()
-                        .map(|sender_id| {
-                            let color = state.get_user_color_in_group(*group_id, sender_id);
-                            (sender_id, color)
+                        .map(|sender_username| {
+                            let username = sender_username.clone().to_string();
+                            let color = state.get_user_color_in_group(*group_id, &username);
+                            (sender_username, color)
                         })
                         .collect()
                 } else {
@@ -380,11 +419,11 @@ fn render_group_chat(
                 };
 
             // DOPO: Ottieni i messaggi e visualizzali
-            if let Some(group_messages) = state.messages.get(group_id) {
-                let mut prev_msg_sender = Uuid::nil();
+            if let Some(group_messages) = state.groupMessages.get(group_id) {
+                let mut prev_msg_sender = String::new();
 
                 for msg in group_messages {
-                    let is_me = msg.sender == client.id;
+                    let is_me = msg.sender == my_username;
 
                     ui.horizontal(|ui| {
                         if is_me {
@@ -411,7 +450,7 @@ fn render_group_chat(
                         }
                     });
                     ui.add_space(3.0);
-                    prev_msg_sender = msg.sender;
+                    prev_msg_sender = msg.sender.clone();
                 }
             } else {
                 ui.centered_and_justified(|ui| {
@@ -434,6 +473,11 @@ fn render_group_chat(
             let button_width = 80.0;
             let text_width = total_width - button_width - 8.0;
 
+            let my_username = match &state.auth_state {
+                AuthState::Authenticated { username, .. } => username,
+                _ => return, // Non autenticato, esci
+            };
+
             let text_edit_id = egui::Id::new("group_message_input");
             let text_edit = egui::TextEdit::singleline(&mut state.input_message)
                 .hint_text("Scrivi un messaggio al gruppo...")
@@ -451,8 +495,8 @@ fn render_group_chat(
                 // Invia messaggio al gruppo
 
                 // COMMENTATA PERCHè IL MESSAGGIO VIENE AGGIUNTO QUANDO VIENE RICEVUTO, DATO CHE IL SERVER INOLTRA A TUTTI
-                state.add_message(CustomMessage {
-                    sender: client.id,
+                state.add_groupMessage(CustomGroupMessage {
+                    sender: my_username.clone(),
                     receiver: *group_id,
                     content: state.input_message.clone(),
                     timestamp: chrono::Local::now(),
@@ -461,7 +505,7 @@ fn render_group_chat(
                 let _ = client.sender.send(C2S::GroupMsg {
                     group: *group_id,
                     text: state.input_message.clone(),
-                    timestamp: chrono::Local::now()
+                    timestamp: chrono::Local::now(),
                 });
 
                 state.input_message.clear();
@@ -474,23 +518,28 @@ fn render_group_chat(
 fn invia_messaggio(
     state: &mut AppState,
     client: &ClientHandle,
-    other_id: &Uuid,
+    other_id: &String,
     text_edit_id: Id,
     ui: &mut egui::Ui,
 ) {
     println!("Messaggio inviato: {} a: {}", state.input_message, other_id);
 
+    let my_username = match &state.auth_state {
+        AuthState::Authenticated { username, .. } => username,
+        _ => return, // Non autenticato, esci
+    };
+
     state.add_message(CustomMessage {
-        sender: client.id,
-        receiver: *other_id,
+        sender: my_username.clone(),
+        receiver: other_id.clone(),
         content: state.input_message.clone(),
         timestamp: chrono::Local::now(),
     });
 
     if let Err(e) = client.sender.send(C2S::Dm {
-        to: *other_id,
+        to: other_id.clone(),
         text: state.input_message.clone(),
-        timestamp: chrono::Local::now()
+        timestamp: chrono::Local::now(),
     }) {
         eprintln!("Errore nell'invio del messaggio: {e}");
     }
@@ -499,7 +548,7 @@ fn invia_messaggio(
     ui.memory_mut(|mem| mem.request_focus(text_edit_id));
 }
 
-fn render_chat_header(ui: &mut egui::Ui, id: &Uuid) {
+fn render_chat_header(ui: &mut egui::Ui, id: &String) {
     // Crea un Frame con sfondo e angoli arrotondati
     Frame::none()
         .fill(Color32::from_rgb(4, 26, 125)) // colore di sfondo
@@ -526,9 +575,9 @@ fn render_chat_header(ui: &mut egui::Ui, id: &Uuid) {
 
 fn render_messages(
     ui: &mut egui::Ui,
-    chat_id: &Uuid,
-    messages: &HashMap<Uuid, Vec<CustomMessage>>,
-    my_id: &Uuid,
+    chat_id: &String,
+    messages: &HashMap<String, Vec<CustomMessage>>,
+    my_id: &String,
 ) {
     // QUESTA SEZIONE POI ANDRà CAMBIATA QUANDO MODIFICHERò IL VETTORE MESSAGES CON UNA MAPPA
     // Per le chat dirette, devi raccogliere i messaggi da entrambe le direzioni

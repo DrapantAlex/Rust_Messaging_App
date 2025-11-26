@@ -447,6 +447,7 @@ impl ServerState {
     }
 
     pub async fn broadcast_client_list(&self) {
+        println!("Entrato in broadcast client list");
         let client_list = match clients::get_all_clients(&self.db).await {
             Ok(list) => list,
             Err(e) => {

@@ -97,6 +97,7 @@ async fn main() {
             let state_broadcast = Arc::clone(&state_accept);
             tokio::spawn(async move {
                 let st = state_broadcast.lock().await;
+                println!("Sto per inviare la lista di client");
                 st.broadcast_client_list().await;
             });
 

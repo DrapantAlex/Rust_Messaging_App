@@ -15,10 +15,35 @@ pub struct Clients {
 // ===================================================================
 
 /// Lista di tutti i client (non quelli connessi, tutti)
+/// 
+/// L'HO MODIFICATA PER FARE IL PARSING DA STRING A UUID
 pub async fn get_all_clients(pool: &DbPool) -> Result<Vec<Clients>, sqlx::Error> {
-    sqlx::query_as::<_, Clients>("SELECT id_client, nome_utente, password, salt FROM Clients")
+    let rows = sqlx::query("SELECT id_client, nome_utente, password, salt FROM Clients")
         .fetch_all(pool)
-        .await
+        .await?;
+    
+    let mut clients = Vec::new();
+    
+    for row in rows {
+        let id_str: String = row.try_get("id_client")?;
+        let nome_utente: String = row.try_get("nome_utente")?;
+        let password: String = row.try_get("password")?;
+        let salt: String = row.try_get("salt")?;
+        
+        let uuid = Uuid::parse_str(&id_str).map_err(|e| {
+            eprintln!("Errore parsing UUID: {:?}", e);
+            sqlx::Error::Decode(Box::new(e))
+        })?;
+        
+        clients.push(Clients {
+            id_client: uuid,
+            nome_utente,
+            password,
+            salt,
+        });
+    }
+    
+    Ok(clients)
 }
 
 // aggiungere nuovo client

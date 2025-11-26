@@ -14,23 +14,30 @@ pub type GroupId = Uuid;
 
 #[derive(Clone, Debug)]
 pub struct CustomMessage {
-    pub sender: Uuid,
+    pub sender: String,
+    pub content: String,
+    pub receiver: String,
+    pub timestamp: chrono::DateTime<chrono::Local>,
+}
+
+pub struct CustomGroupMessage {
+    pub sender: String,
     pub content: String,
     pub receiver: Uuid,
     pub timestamp: chrono::DateTime<chrono::Local>,
 }
 
 pub struct ClientHandle {
-    pub id: Uuid,
+    pub id: Uuid, //SENDER ID
     pub sender: mpsc::UnboundedSender<C2S>,
-    pub all_clients: Arc<Mutex<HashSet<Uuid>>>,
+    pub all_clients: Arc<Mutex<HashSet<String>>>,
 }
 
 #[derive(Debug, Clone)]
 pub struct Group {
     pub id: Uuid,
     pub name: String,
-    pub members: HashSet<Uuid>,
+    pub members: HashSet<String>,
 }
 
 pub struct AppState {
@@ -41,19 +48,20 @@ pub struct AppState {
     pub login_error: Option<String>,
 
     //CHAT DIRETTE
-    pub connected_users: HashSet<Uuid>,
+    pub connected_users: HashSet<String>,
     pub selected_chat: Option<ChatTarget>, //ChatTarget = Enum per selezionare DM/Gruppo
     //GESTIONE GRUPPI
-    pub groups: HashMap<Uuid, Group>,
+    pub groups: HashMap<Uuid, Group>, // ID gruppo / nome gruppo
     //MESSAGGI
     //pub messages: Vec<CustomMessage>,
-    pub messages: HashMap<Uuid, Vec<CustomMessage>>,
+    pub messages: HashMap<String, Vec<CustomMessage>>,
+    pub groupMessages: HashMap<Uuid, Vec<CustomGroupMessage>>,
     //GESTIONE UI
     pub input_message: String,
     pub creating_group: bool,
-    pub group_selected_users: HashSet<Uuid>,
+    pub group_selected_users: HashSet<String>,
     pub group_name: String,
-    pub group_user_colors: HashMap<GroupId, HashMap<ClientId, Color32>>, // per gestire i colori dei partecipanti a un gruppo
+    pub group_user_colors: HashMap<GroupId, HashMap<String, Color32>>, // per gestire i colori dei partecipanti a un gruppo
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -63,9 +71,9 @@ pub enum AuthState {
     Authenticated { user_id: Uuid, username: String },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ChatTarget {
-    DirectMessage(Uuid),
+    DirectMessage(String),
     Group(Uuid),
 }
 
@@ -80,6 +88,7 @@ impl Default for AppState {
             selected_chat: None,
             input_message: String::new(),
             messages: HashMap::new(),
+            groupMessages: HashMap::new(),
             creating_group: false,
             group_selected_users: HashSet::new(),
             group_name: String::new(),
@@ -92,30 +101,37 @@ impl Default for AppState {
 impl AppState {
     pub fn add_message(&mut self, msg: CustomMessage) {
         self.messages
+            .entry(msg.receiver.clone())
+            .or_insert_with(Vec::new)
+            .push(msg);
+    }
+
+    pub fn add_groupMessage(&mut self, msg: CustomGroupMessage) {
+        self.groupMessages
             .entry(msg.receiver)
             .or_insert_with(Vec::new)
             .push(msg);
     }
     // per gruppo specifico
-    pub fn get_user_color_in_group(&mut self, group_id: GroupId, user_id: ClientId) -> Color32 {
+    pub fn get_user_color_in_group(&mut self, group_id: GroupId, username: &str) -> Color32 {
         let group_colors = self
             .group_user_colors
             .entry(group_id)
             .or_insert_with(HashMap::new);
 
         // Se l'utente ha già un colore, restituiscilo
-        if let Some(&color) = group_colors.get(&user_id) {
+        if let Some(&color) = group_colors.get(username) {
             return color;
         }
 
         // Altrimenti genera un nuovo colore basato sul numero attuale di utenti
         let index = group_colors.len();
         let color = Self::generate_color_by_index(index);
-        group_colors.insert(user_id, color);
+        group_colors.insert(username.to_string(), color);
         color
     }
 
-    // Genera un colore deterministico basato sull'ID
+    // Genera un colore deterministico basato sull'indice
     fn generate_color_by_index(index: usize) -> egui::Color32 {
         // Distribuisci i colori uniformemente sul cerchio cromatico
         let hue = (index as f32 * 137.5) % 360.0; // Golden angle per distribuzione uniforme
@@ -166,7 +182,7 @@ pub async fn connect(
     let (tx, mut rx) = mpsc::unbounded_channel::<C2S>();
 
     // lista utenti connessi
-    let all_clients: Arc<Mutex<HashSet<ClientId>>> = Arc::new(Mutex::new(HashSet::new()));
+    let all_clients: Arc<Mutex<HashSet<String>>> = Arc::new(Mutex::new(HashSet::new()));
     let client_list_for_read = Arc::clone(&all_clients);
 
     // writer task
@@ -203,35 +219,55 @@ pub async fn connect(
             match msg {
                 Ok(Message::Text(txt)) => {
                     match serde_json::from_str::<S2C>(&txt) {
-                        Ok(S2C::Dm { from, text ,timestamp}) => {
+                        Ok(S2C::Dm {
+                            from,
+                            text,
+                            timestamp,
+                        }) => {
                             println!("[DM da {from}]: {text}");
                             let mut app_unlocked = app_state.lock().unwrap();
+                            // Estrai l'username dall'auth_state
+                            let receiver_username = match &app_unlocked.auth_state {
+                                AuthState::Authenticated { username, .. } => username.clone(),
+                                _ => {
+                                    // Se non autenticato, non dovrebbe ricevere messaggi, ma gestiamo il caso
+                                    eprintln!("Ricevuto messaggio ma utente non autenticato");
+                                    return; // o continua, a seconda della logica
+                                }
+                            };
                             app_unlocked.add_message(CustomMessage {
                                 sender: from,
                                 content: text,
                                 timestamp: timestamp,
-                                receiver: my_id_for_reader,
+                                receiver: receiver_username,
                             });
                             //println!("Reader thread MyApp ptr: {:p}", &*app_unlocked);
                         }
-                        Ok(S2C::GroupMsg { from, group, text ,timestamp}) => {
+                        Ok(S2C::GroupMsg {
+                            from,
+                            group,
+                            text,
+                            timestamp,
+                        }) => {
                             println!("[GRUPPO {group}] {from}: {text}");
                             let mut app = app_state.lock().unwrap();
-                            app.messages.entry(group).or_insert_with(Vec::new).push(
-                                CustomMessage {
+                            app.groupMessages
+                                .entry(group)
+                                .or_insert_with(Vec::new)
+                                .push(CustomGroupMessage {
                                     sender: from,
                                     content: text,
                                     receiver: group,
                                     timestamp: timestamp,
-                                },
-                            );
+                                });
                         }
                         Ok(S2C::Sys { text }) => println!("[SYS] {text}"),
                         Ok(S2C::Err { text }) => eprintln!("[ERR] {text}"),
                         Ok(S2C::Welcome { .. }) => { /* già gestito */ }
                         Ok(S2C::UpdateLstClient { list }) => {
+                            println!("Ecco la lista:{:?}", list);
                             let mut clients = client_list_for_read.lock().unwrap();
-                            *clients = list.into_iter().collect();
+                            *clients = list;
                             println!("Lista aggiornata: {:?}", clients);
                         }
                         Ok(S2C::GroupCreated { id, name, members }) => {
@@ -258,7 +294,7 @@ pub async fn connect(
                             app.auth_state = AuthState::NotAuthenticated;
                             app.login_error = Some(reason);
                         }
-                        Ok(S2C::SendChatMessages { messages }) => {
+                        Ok(S2C::SendChatMessages { from, messages }) => {
                             let mut app = app_state.lock().unwrap();
                             //
                         }
