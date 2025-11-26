@@ -33,7 +33,7 @@ pub enum ServerToClient {
     Dm { from: String, text: String, timestamp: DateTime<chrono::Local>}, //AGGIUNGERE IL TIMESTAMP
     GroupCreated {id:Uuid, name:String, members: HashSet<Uuid>},
     Join {id:Uuid, name:String, members:HashSet<Uuid>},
-    GroupMsg { from: Uuid, group: Uuid, text: String, timestamp: DateTime<chrono::Local>},
+    GroupMsg { from: String, group: Uuid, text: String, timestamp: DateTime<chrono::Local>},
     UpdateLstClient { list: HashSet<String>},
     SendChatMessages {messages: Vec<Message>},
     SendGroupMessages {messages: Vec<Message>},

@@ -340,6 +340,7 @@ impl ServerState {
             }
         };
         let from_user: UserId = session.user_id;
+        let from_username = session.username.clone();
 
         //Verifica che il gruppo esista e che il mittente sia membro.
         let members_conn = match self.groups.get(&group) {
@@ -372,7 +373,7 @@ impl ServerState {
 
         // 4. Costruisci il payload del messaggio (usa l'ID UTENTE come "from")
         let payload = serde_json::to_string(&S2C::GroupMsg {
-            from: from_user,
+            from: from_username,
             group,
             text,
             timestamp,
