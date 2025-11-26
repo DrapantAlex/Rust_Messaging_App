@@ -31,7 +31,7 @@ pub struct ServerState {
     //clients -> Connessione client-server tra tutti i client che vogliono comunicare con il server.
     //           Server mappa ogni client che vuole connettersi associandogli un id ed un canale di connessione (senza necessità di autenticarsi).
     clients_connection_to_channel: HashMap<ConnectionId, Tx>, // client -> canale verso il suo write_task (per poter inviare il messaggio al client)
-    groups: HashMap<GroupId, HashSet<String>>, // gruppo -> membri
+    groups: HashMap<GroupId, HashSet<String>>,                // gruppo -> membri
     db: DbPool,
     //sessions -> Collezione di tutti i client autenticati
     sessions: HashMap<ConnectionId, Session>,
@@ -89,7 +89,11 @@ impl ServerState {
         println!("{} - {}", username, password);
 
         //Recupero il sender (Tx) associato a quella connessione
-        let tx = match self.clients_connection_to_channel.get(&connection_id).cloned() {
+        let tx = match self
+            .clients_connection_to_channel
+            .get(&connection_id)
+            .cloned()
+        {
             Some(tx) => tx,
             None => {
                 // Il client si è disconnesso
@@ -102,7 +106,7 @@ impl ServerState {
         // Chiamo il DB per autenticare l'utente
         let auth_result = clients::authenticate_client(&self.db, username, password).await;
 
-        println!("Uscito da authenticate client {:?}",auth_result);
+        println!("Uscito da authenticate client {:?}", auth_result);
 
         match auth_result {
             Ok(user) => {
@@ -161,27 +165,30 @@ impl ServerState {
         let from_username = session.username.clone();
 
         let to_user_id: UserId = match clients::get_client_by_username(&self.db, &username).await {
-        Ok(Some(client)) => client.id_client, // prendi l'ID dal record DB
-        Ok(None) => {
-            // username non trovato nel DB
-            return self.send_error_to(
-                from,
-                format!("Username '{}' non trovato", username),
-            );
-        }
-        Err(e) => {
-            eprintln!("Errore DB in get_client_by_username({}): {:?}", username, e);
-            return self.send_error_to(
-                from,
-                "Errore interno: impossibile trovare l'utente".to_string(),
-            );
-        }
-    };
-        
+            Ok(Some(client)) => client.id_client, // prendi l'ID dal record DB
+            Ok(None) => {
+                // username non trovato nel DB
+                return self.send_error_to(from, format!("Username '{}' non trovato", username));
+            }
+            Err(e) => {
+                eprintln!("Errore DB in get_client_by_username({}): {:?}", username, e);
+                return self.send_error_to(
+                    from,
+                    "Errore interno: impossibile trovare l'utente".to_string(),
+                );
+            }
+        };
+
         //Salva SEMPRE il messaggio nel DB
-        if let Err(e) =
-            messages::save_message(&self.db, from_user, Some(to_user_id), None, text.clone(), timestamp)
-                .await
+        if let Err(e) = messages::save_message(
+            &self.db,
+            from_user,
+            Some(to_user_id),
+            None,
+            text.clone(),
+            timestamp,
+        )
+        .await
         {
             eprint!("{from_user}");
             eprintln!("Errore salvataggio DM in DB (from={from}, to={to_user_id}): {e:?}");
@@ -257,10 +264,7 @@ impl ServerState {
                 "Errore creazione gruppo nel DB (creator_user={}, group_id={}): {:?}",
                 creator_user, new_group_id, e
             );
-            return self.send_error_to(
-                creator_id,
-                "Gruppo non creato correttamente!".to_string(),
-            );
+            return self.send_error_to(creator_id, "Gruppo non creato correttamente!".to_string());
         }
 
         // 5. Salvo il gruppo nello stato in memoria (GroupId -> membri come ConnectionId)
@@ -346,7 +350,6 @@ impl ServerState {
         ServerAction::DoNothing
     }
 
-
     pub async fn handle_group_msg(
         &self,
         from_conn: ConnectionId,
@@ -428,7 +431,11 @@ impl ServerState {
 
     fn handle_broadcast(&self, text: String) -> ServerAction {
         let payload = serde_json::to_string(&S2C::Sys { text }).unwrap();
-        let targets = self.clients_connection_to_channel.values().cloned().collect();
+        let targets = self
+            .clients_connection_to_channel
+            .values()
+            .cloned()
+            .collect();
         ServerAction::SendTo(targets, payload)
     }
 
@@ -461,9 +468,7 @@ impl ServerState {
             .map(|client| client.nome_utente)
             .collect();
 
-        let update_msg = S2C::UpdateLstClient {
-            list: username_set,
-        };
+        let update_msg = S2C::UpdateLstClient { list: username_set };
 
         let payload = match serde_json::to_string(&update_msg) {
             Ok(p) => p,
@@ -476,6 +481,95 @@ impl ServerState {
         // 4. Invia la mappa a tutti i client connessi
         for tx in self.clients_connection_to_channel.values() {
             let _ = tx.send(payload.clone());
+        }
+    }
+    pub async fn handle_get_chat_messages(&self, from_conn: ConnectionId, to: String) {
+        println!("entrato in handle get messages");
+        let session = match self.get_session(from_conn) {
+            Some(s) => s,
+            None => {
+                return;
+            }
+        };
+        let from_user: UserId = session.user_id;
+        let from_username = session.username.clone();
+        println!("2. OTTIENI L'UUID DELL'UTENTE to");
+        // 2. OTTIENI L'UUID DELL'UTENTE "to"
+        let to_client = match clients::get_client_by_username(&self.db, &to).await {
+            Ok(Some(client)) => client,
+            Ok(None) => {
+                return;
+            }
+            Err(e) => {
+                println!("Errore DB: {}", e);
+                return;
+            }
+        };
+
+        let to_user_id = to_client.id_client;
+
+        println!("3. OTTIENI I MESSAGGI TRA from_user ↔ to_user");
+        // 3. OTTIENI I MESSAGGI TRA from_user ↔ to_user
+        let messages = match messages::get_mess_from_ids(&self.db, from_user, to_user_id).await {
+            Ok(m) => m,
+            Err(_) => {
+                return;
+            }
+        };
+
+        let mut id_set: HashSet<Uuid> = HashSet::new();
+        for msg in &messages {
+            id_set.insert(msg.from);
+            id_set.insert(msg.to);
+        }
+        let ids: Vec<Uuid> = id_set.into_iter().collect();
+
+        // 2) ottieni la mappa Uuid -> username in una singola query
+        let username_map = match clients::get_usernames_for_ids(&self.db, &ids).await {
+            Ok(m) => m,
+            Err(e) => {
+                eprintln!("Errore recupero username: {}", e);
+                return;
+            }
+        };
+        println!("Carica messages");
+        let out_messages: Vec<protocol::MessageOut> = messages
+            .into_iter()
+            .map(|msg| {
+                let from_name = username_map
+                    .get(&msg.from)
+                    .cloned()
+                    .unwrap_or_else(|| "unknown".to_string());
+                let to_name = username_map
+                    .get(&msg.to)
+                    .cloned()
+                    .unwrap_or_else(|| "unknown".to_string());
+
+                protocol::MessageOut {
+                    //id_text: msg.id_text,
+                    from: from_name,
+                    to: to_name,
+                    text: msg.text,
+                    timestamp: msg.timestamp,
+                }
+            })
+            .collect();
+
+        println!("Messages: {:?}",out_messages.clone()); 
+        let tx = match self.clients_connection_to_channel.get(&from_conn).cloned() {
+            Some(tx) => tx,
+            None => {
+                // Il client si è disconnesso
+                return;
+            }
+        };
+        let msg = S2C::SendChatMessages {
+            to: to_client.nome_utente,
+            messages: out_messages,
+        };
+        println!("Pronto a mandare i messaggi!");
+        if let Ok(payload) = serde_json::to_string(&msg) {
+            let _ = tx.send(payload);
         }
     }
 }
@@ -521,6 +615,12 @@ pub async fn process_command(state: Arc<Mutex<ServerState>>, id: ConnectionId, c
                             // non fidarsi di id_creator che manda il client,
                             // ma questo è un refactoring a parte.
                             st.handle_create_group(id_creator, name, members).await
+                        }
+                        C2S::GetChatMessages { to } => {
+                            println!("L'utente ha richiesto i messaggi di chat: [{}]", to);
+                            st.handle_get_chat_messages(id, to).await;
+                            println!("processo finito");
+                            ServerAction::DoNothing
                         }
                         _ => ServerAction::DoNothing,
                     }

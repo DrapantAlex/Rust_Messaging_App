@@ -13,6 +13,15 @@ pub struct Message {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MessageOut {
+    //pub id_text: i32,
+    pub from: String,
+    pub to: String,
+    pub text: String,
+    pub timestamp: chrono::DateTime<chrono::Local>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum ClientToServer {
     Broadcast { text: String },
@@ -35,7 +44,7 @@ pub enum ServerToClient {
     Join {id:Uuid, name:String, members:HashSet<String>},
     GroupMsg { from: String, group: Uuid, text: String, timestamp: DateTime<chrono::Local>},
     UpdateLstClient { list: HashSet<String>},
-    SendChatMessages {from: String, messages: Vec<Message>},
+    SendChatMessages {to: String, messages: Vec<MessageOut>},
     SendGroupMessages {messages: Vec<Message>},
     LoginSuccess { user_id: Uuid, username: String },
     LoginFailed { reason: String },

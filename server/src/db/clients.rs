@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use crate::db::DbPool;
 use sqlx::{FromRow,Row};
 use uuid::Uuid;
@@ -192,6 +194,41 @@ pub async fn username_exists(pool: &DbPool, nome_utente: &str) -> Result<bool, s
         .fetch_one(pool)
         .await?;
     Ok(count > 0)
+}
+
+pub async fn get_usernames_for_ids(
+    pool: &DbPool,
+    ids: &[Uuid],
+) -> Result<HashMap<Uuid, String>, sqlx::Error> {
+    let mut map = HashMap::new();
+
+    if ids.is_empty() {
+        return Ok(map);
+    }
+
+    // crea placeholders per la clausola IN: "?, ?, ?"
+    let placeholders = ids.iter().map(|_| "?").collect::<Vec<_>>().join(", ");
+    let sql = format!(
+        "SELECT id_client, nome_utente FROM clients WHERE id_client IN ({})",
+        placeholders
+    );
+
+    let mut query = sqlx::query(&sql);
+    for id in ids {
+        query = query.bind(id.to_string());
+    }
+
+    let rows = query.fetch_all(pool).await?;
+
+    for row in rows {
+        let id_str: String = row.try_get("id_client")?;
+        let nome: String = row.try_get("nome_utente")?;
+        if let Ok(uuid) = Uuid::parse_str(&id_str) {
+            map.insert(uuid, nome);
+        }
+    }
+
+    Ok(map)
 }
 
 // ============================================================

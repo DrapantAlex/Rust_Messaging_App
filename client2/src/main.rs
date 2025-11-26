@@ -131,13 +131,20 @@ fn render_side_panel(
 
                         if ui.add(button).clicked() {
                             if let Some(client) = client {
-                                let _ = client.sender.send(C2S::GetChatMessages {
-                                    to: username.clone(),
-                                });
+                                // Controllo se i messaggi per questa chat sono già nella cache
+                                let chat_exists = state.messages.contains_key(&username.clone());
+
+                                if !chat_exists {
+                                    // Non ci sono messaggi in cache -> richiedo al server
+                                    let _ = client.sender.send(C2S::GetChatMessages {
+                                        to: username.clone(),
+                                    });
+                                }
+
+                                // Imposto comunque la chat selezionata
                                 state.selected_chat =
                                     Some(ChatTarget::DirectMessage(username.clone()));
                             }
-                            state.selected_chat = Some(ChatTarget::DirectMessage(username.clone()));
                         }
                     }
                 }
@@ -529,10 +536,10 @@ fn invia_messaggio(
         _ => return, // Non autenticato, esci
     };
 
-    state.add_message(CustomMessage {
-        sender: my_username.clone(),
-        receiver: other_id.clone(),
-        content: state.input_message.clone(),
+    state.add_message(protocol::MessageOut {
+        from: my_username.clone(),
+        to: other_id.clone(),
+        text: state.input_message.clone(),
         timestamp: chrono::Local::now(),
     });
 
@@ -576,25 +583,21 @@ fn render_chat_header(ui: &mut egui::Ui, id: &String) {
 fn render_messages(
     ui: &mut egui::Ui,
     chat_id: &String,
-    messages: &HashMap<String, Vec<CustomMessage>>,
+    messages: &HashMap<String, Vec<protocol::MessageOut>>,
     my_id: &String,
 ) {
     // QUESTA SEZIONE POI ANDRà CAMBIATA QUANDO MODIFICHERò IL VETTORE MESSAGES CON UNA MAPPA
     // Per le chat dirette, devi raccogliere i messaggi da entrambe le direzioni
-    let mut dm_messages: Vec<&CustomMessage> = Vec::new();
+    let mut dm_messages: Vec<&protocol::MessageOut> = Vec::new();
 
     // Messaggi inviati da me all'altro utente
     if let Some(sent_messages) = messages.get(chat_id) {
-        dm_messages.extend(sent_messages.iter().filter(|msg| msg.sender == *my_id));
+        dm_messages.extend(sent_messages.iter().filter(|msg| msg.from == *my_id));
     }
 
     // Messaggi ricevuti dall'altro utente
     if let Some(received_messages) = messages.get(my_id) {
-        dm_messages.extend(
-            received_messages
-                .iter()
-                .filter(|msg| msg.sender == *chat_id),
-        );
+        dm_messages.extend(received_messages.iter().filter(|msg| msg.from == *chat_id));
     }
 
     // Ordina per timestamp per mostrare i messaggi in ordine cronologico
@@ -602,14 +605,14 @@ fn render_messages(
 
     // Mostra i messaggi
     for msg in dm_messages {
-        let is_me = msg.sender == *my_id;
+        let is_me = msg.from == *my_id;
         ui.horizontal(|ui| {
             if is_me {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
-                    chat_bubble(ui, &msg.content, &msg.timestamp, true);
+                    chat_bubble(ui, &msg.text, &msg.timestamp, true);
                 });
             } else {
-                chat_bubble(ui, &msg.content, &msg.timestamp, false);
+                chat_bubble(ui, &msg.text, &msg.timestamp, false);
             }
         });
         ui.add_space(3.0);

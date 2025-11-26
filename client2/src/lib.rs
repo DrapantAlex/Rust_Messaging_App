@@ -12,14 +12,6 @@ use uuid::Uuid;
 pub type ClientId = Uuid;
 pub type GroupId = Uuid;
 
-#[derive(Clone, Debug)]
-pub struct CustomMessage {
-    pub sender: String,
-    pub content: String,
-    pub receiver: String,
-    pub timestamp: chrono::DateTime<chrono::Local>,
-}
-
 pub struct CustomGroupMessage {
     pub sender: String,
     pub content: String,
@@ -54,7 +46,7 @@ pub struct AppState {
     pub groups: HashMap<Uuid, Group>, // ID gruppo / nome gruppo
     //MESSAGGI
     //pub messages: Vec<CustomMessage>,
-    pub messages: HashMap<String, Vec<CustomMessage>>,
+    pub messages: HashMap<String, Vec<protocol::MessageOut>>,
     pub groupMessages: HashMap<Uuid, Vec<CustomGroupMessage>>,
     //GESTIONE UI
     pub input_message: String,
@@ -99,11 +91,21 @@ impl Default for AppState {
 }
 
 impl AppState {
-    pub fn add_message(&mut self, msg: CustomMessage) {
+    pub fn add_message(&mut self, msg: protocol::MessageOut) {
         self.messages
-            .entry(msg.receiver.clone())
+            .entry(msg.to.clone())
             .or_insert_with(Vec::new)
             .push(msg);
+    }
+
+    pub fn add_messages(&mut self, msgs: Vec<protocol::MessageOut>) {
+        for msg in msgs {
+            // inserisce o crea il vec per la chiave msg.to e ci fa push del messaggio
+            self.messages
+                .entry(msg.to.clone())
+                .or_insert_with(Vec::new)
+                .push(msg);
+        }
     }
 
     pub fn add_groupMessage(&mut self, msg: CustomGroupMessage) {
@@ -235,11 +237,11 @@ pub async fn connect(
                                     return; // o continua, a seconda della logica
                                 }
                             };
-                            app_unlocked.add_message(CustomMessage {
-                                sender: from,
-                                content: text,
+                            app_unlocked.add_message(protocol::MessageOut {
+                                from: from,
+                                text: text,
                                 timestamp: timestamp,
-                                receiver: receiver_username,
+                                to: receiver_username,
                             });
                             //println!("Reader thread MyApp ptr: {:p}", &*app_unlocked);
                         }
@@ -294,8 +296,11 @@ pub async fn connect(
                             app.auth_state = AuthState::NotAuthenticated;
                             app.login_error = Some(reason);
                         }
-                        Ok(S2C::SendChatMessages { from, messages }) => {
+                        Ok(S2C::SendChatMessages { to, messages }) => {
+                            println!("RICEVUTA SENDCHATMESSAGES");
                             let mut app = app_state.lock().unwrap();
+                            app.add_messages(messages.clone());
+                            println!("MESSAGGI: {:?}", messages)
                             //
                         }
                         Ok(S2C::SendGroupMessages { messages }) => {
