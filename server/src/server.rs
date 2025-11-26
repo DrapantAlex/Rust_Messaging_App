@@ -31,7 +31,7 @@ pub struct ServerState {
     //clients -> Connessione client-server tra tutti i client che vogliono comunicare con il server.
     //           Server mappa ogni client che vuole connettersi associandogli un id ed un canale di connessione (senza necessità di autenticarsi).
     clients_connection_to_channel: HashMap<ConnectionId, Tx>, // client -> canale verso il suo write_task (per poter inviare il messaggio al client)
-    groups: HashMap<GroupId, HashSet<ConnectionId>>, // gruppo -> membri
+    groups: HashMap<GroupId, HashSet<String>>, // gruppo -> membri
     db: DbPool,
     //sessions -> Collezione di tutti i client autenticati
     sessions: HashMap<ConnectionId, Session>,
@@ -51,15 +51,15 @@ impl ServerState {
         &self.clients_connection_to_channel
     }
 
-    pub fn groups_ref(&mut self) -> &HashMap<GroupId, HashSet<ConnectionId>> {
+    pub fn groups_ref(&mut self) -> &HashMap<GroupId, HashSet<String>> {
         &self.groups
     }
 
-    pub fn groups_ref_mut(&mut self) -> &mut HashMap<GroupId, HashSet<ConnectionId>> {
+    pub fn groups_ref_mut(&mut self) -> &mut HashMap<GroupId, HashSet<String>> {
         &mut self.groups
     }
 
-    pub fn members_ref(&self, g: &GroupId) -> Option<&HashSet<ConnectionId>> {
+    pub fn members_ref(&self, g: &GroupId) -> Option<&HashSet<String>> {
         self.groups.get(g)
     }
 
@@ -70,10 +70,6 @@ impl ServerState {
     pub fn remove_client(&mut self, id: ConnectionId) {
         self.clients_connection_to_channel.remove(&id);
         self.sessions.remove(&id);
-        for m in self.groups.values_mut() {
-            m.remove(&id);
-        }
-        self.groups.retain(|_, m| !m.is_empty());
     }
 
     pub fn is_authenticated(&self, client_id: ConnectionId) -> bool {
@@ -226,66 +222,89 @@ impl ServerState {
         &mut self,
         creator_id: ConnectionId,
         name: String,
-        members: HashSet<ConnectionId>,
+        members: HashSet<String>, // username dei membri invitati
     ) -> ServerAction {
+        // 1. Controllo che il creatore sia autenticato
+        let session = match self.get_session(creator_id) {
+            Some(s) => s,
+            None => {
+                return self.send_error_to(creator_id, "Non autenticato".into());
+            }
+        };
+
+        let creator_user: UserId = session.user_id;
+        let creator_username = session.username.clone();
+
         let new_group_id = GroupId::new_v4();
 
-        let mut final_member_set: HashSet<ConnectionId> = members.into_iter().collect();
-        final_member_set.insert(creator_id);
+        // 2. Costruisco l'insieme di username che faranno parte del gruppo (incluso il creatore)
+        let mut member_usernames: HashSet<String> = members.into_iter().collect();
+        member_usernames.insert(creator_username.clone());
 
-        let db_result = groups::create_group(&self.db, new_group_id, &name).await;
-        match db_result {
-            Ok(()) => {
-                // Salva il nuovo gruppo nello stato del server.
-                self.groups.insert(new_group_id, final_member_set.clone());
-                println!(
-                    "Gruppo '{}' ({}) creato da {}",
-                    name, new_group_id, creator_id
-                );
+        // 3. Traduco gli username in ConnectionId (solo utenti online)
+        let mut member_conns: HashSet<ConnectionId> = HashSet::new();
 
-                let final_members_vec: HashSet<ConnectionId> =
-                    final_member_set.iter().cloned().collect();
-
-                // Manda il GroupCreated solo al creatore del gruppo
-                let payload = serde_json::to_string(&S2C::GroupCreated {
-                    id: new_group_id,
-                    name: name.clone(),
-                    members: final_members_vec.clone(),
-                })
-                .unwrap();
-
-                let target = final_member_set
-                    .iter()
-                    .filter(|&&cid| cid == creator_id) // PRENDE SOLO IL CREATORE
-                    .filter_map(|cid| self.clients_connection_to_channel.get(cid).cloned())
-                    .collect::<Vec<_>>();
-                let action1 = ServerAction::SendTo(target, payload);
-
-                // Manda il Join a tutti gli altri componenti del gruppo
-                let payload = serde_json::to_string(&S2C::Join {
-                    id: new_group_id,
-                    name: name.clone(),
-                    members: final_members_vec.clone(),
-                })
-                .unwrap();
-
-                //Raccoglie i canali di comunicazione (Tx) di tutti i membri che sono attualmente connessi al server
-                let targets = final_member_set
-                    .iter()
-                    .filter(|&&cid| cid != creator_id) //TUTTI TRANNE IL CREATORE
-                    .filter_map(|cid| self.clients_connection_to_channel.get(cid).cloned())
-                    .collect::<Vec<_>>();
-
-                let action2 = ServerAction::SendTo(targets, payload);
-
-                ServerAction::Multiple(vec![action1, action2])
-            }
-            Err(_) => {
-                let action =
-                    self.send_error_to(creator_id, "Gruppo non creato correttamente!".to_string());
-                return action;
+        for (conn_id, sess) in self.sessions.iter() {
+            // se lo username di quella sessione è uno di quelli del gruppo, aggiungo la connessione
+            if member_usernames.contains(&sess.username) {
+                member_conns.insert(*conn_id);
             }
         }
+
+        // 4. Scrivo il gruppo nel DB
+        if let Err(e) = groups::create_group(&self.db, new_group_id, &name).await {
+            eprintln!(
+                "Errore creazione gruppo nel DB (creator_user={}, group_id={}): {:?}",
+                creator_user, new_group_id, e
+            );
+            return self.send_error_to(
+                creator_id,
+                "Gruppo non creato correttamente!".to_string(),
+            );
+        }
+
+        // 5. Salvo il gruppo nello stato in memoria (GroupId -> membri come ConnectionId)
+        self.groups.insert(new_group_id, member_usernames.clone());
+
+        println!(
+            "Gruppo '{}' ({}) creato da connessione {} (user_id={})",
+            name, new_group_id, creator_id, creator_user
+        );
+
+        // 6. Preparo la lista da mandare al client (qui uso username; cambia tipo in ServerToClient se serve)
+        let members_for_payload: HashSet<String> = member_usernames.clone();
+
+        // 7. Messaggio GroupCreated per il solo creatore
+        let payload_created = serde_json::to_string(&S2C::GroupCreated {
+            id: new_group_id,
+            name: name.clone(),
+            members: members_for_payload.clone(),
+        })
+        .unwrap();
+
+        let mut actions = Vec::new();
+
+        if let Some(tx) = self.clients_connection_to_channel.get(&creator_id).cloned() {
+            actions.push(ServerAction::SendToOne(tx, payload_created));
+        }
+
+        // 8. Messaggio Join per tutti gli altri membri online
+        let payload_join = serde_json::to_string(&S2C::Join {
+            id: new_group_id,
+            name: name.clone(),
+            members: members_for_payload,
+        })
+        .unwrap();
+
+        let other_targets: Vec<Tx> = member_conns
+            .into_iter()
+            .filter(|cid| *cid != creator_id) // tutti tranne il creatore
+            .filter_map(|cid| self.clients_connection_to_channel.get(&cid).cloned())
+            .collect();
+
+        actions.push(ServerAction::SendTo(other_targets, payload_join));
+
+        ServerAction::Multiple(actions)
     }
 
     async fn handle_leave_group(
@@ -293,38 +312,40 @@ impl ServerState {
         client_conn_id: ConnectionId,
         group_id: GroupId,
     ) -> ServerAction {
-        // 1. Se la connessione è autenticata, prendo l'ID utente per aggiornale il DB
-        if let Some(session) = self.get_session(client_conn_id) {
-            if let Err(e) = groups::leave_group(&self.db, session.user_id, group_id).await {
-                eprintln!(
-                    "Errore DB durante leave_group (user_id={}, group_id={}): {e:?}",
-                    session.user_id, group_id
-                );
-                // opzionale: puoi mandare un errore al client, invece di DoNothing
+        // 1. Prendo user_id e username PRIMA di qualsiasi borrow mutabile
+        let (user_id, username) = match self.get_session(client_conn_id) {
+            Some(session) => (session.user_id, session.username.clone()),
+            None => {
                 return self.send_error_to(
                     client_conn_id,
-                    "Errore interno: impossibile uscire dal gruppo.".to_string(),
+                    "Devi effettuare il login prima di uscire da un gruppo".into(),
                 );
             }
-        } else {
-            // Non autenticato: in teoria qui non dovresti mai arrivare perché
-            // process_command blocca già i non loggati.
+        };
+
+        // 2. Aggiorno il DB usando user_id (qui self è solo &mut per via della firma, ma l'uso è & self.db)
+        if let Err(e) = groups::leave_group(&self.db, user_id, group_id).await {
+            eprintln!(
+                "Errore DB durante leave_group (user_id={}, group_id={}): {e:?}",
+                user_id, group_id
+            );
             return self.send_error_to(
                 client_conn_id,
-                "Devi effettuare il login prima di uscire da un gruppo".into(),
+                "Errore interno: impossibile uscire dal gruppo.".to_string(),
             );
         }
 
-        // 2. Aggiorna lo stato in memoria: rimuovi la connessione dal gruppo
+        // 3. Ora posso prendere il borrow mutabile di self.groups e usare username già clonato
         if let Some(members) = self.groups.get_mut(&group_id) {
-            members.remove(&client_conn_id);
+            members.remove(&username);
         }
 
-        // 3. Rimuovi gruppi vuoti
+        // 4. Rimuovi gruppi vuoti
         self.groups.retain(|_, members| !members.is_empty());
 
         ServerAction::DoNothing
     }
+
 
     pub async fn handle_group_msg(
         &self,
@@ -343,8 +364,8 @@ impl ServerState {
         let from_username = session.username.clone();
 
         //Verifica che il gruppo esista e che il mittente sia membro.
-        let members_conn = match self.groups.get(&group) {
-            Some(m) if m.contains(&from_conn) => m,
+        let member_usernames = match self.groups.get(&group) {
+            Some(m) if m.contains(&from_username) => m,
             _ => {
                 return self
                     .send_error_to(from_conn, "Gruppo inesistente o non sei membro".to_string());
@@ -371,6 +392,16 @@ impl ServerState {
             );
         }
 
+        // 3. Traduco gli username in ConnectionId (solo utenti online)
+        let mut member_conns: HashSet<ConnectionId> = HashSet::new();
+
+        for (conn_id, sess) in self.sessions.iter() {
+            // se lo username di quella sessione è uno di quelli del gruppo, aggiungo la connessione
+            if member_usernames.contains(&sess.username) {
+                member_conns.insert(*conn_id);
+            }
+        }
+
         // 4. Costruisci il payload del messaggio (usa l'ID UTENTE come "from")
         let payload = serde_json::to_string(&S2C::GroupMsg {
             from: from_username,
@@ -381,7 +412,7 @@ impl ServerState {
         .expect("serializzazione S2C::GroupMsg");
 
         // 5. Trova TUTTE le connessioni online dei membri del gruppo (id utente → connessioni WS)
-        let targets: Vec<Tx> = members_conn
+        let targets: Vec<Tx> = member_conns
             .iter()
             .filter(|&&conn_id| conn_id != from_conn) // niente echo al mittente
             .filter_map(|&conn_id| self.clients_connection_to_channel.get(&conn_id).cloned())

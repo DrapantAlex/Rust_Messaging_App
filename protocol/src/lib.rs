@@ -20,7 +20,7 @@ pub enum ClientToServer {
     Join { group: Uuid },
     Leave { group: Uuid },
     GroupMsg { group: Uuid, text: String, timestamp: DateTime<chrono::Local>}, //AGGIUNGERE IL TIMESTAMP
-    CreateGroup {id_creator: Uuid, name: String, members: HashSet<Uuid> },
+    CreateGroup {id_creator: Uuid, name: String, members: HashSet<String> },
     GetChatMessages { to: Uuid },
     GetGroupMessages { to: Uuid },
     Login { username: String, password: String },
@@ -31,8 +31,8 @@ pub enum ClientToServer {
 pub enum ServerToClient {
     Welcome { id: Uuid },
     Dm { from: String, text: String, timestamp: DateTime<chrono::Local>}, //AGGIUNGERE IL TIMESTAMP
-    GroupCreated {id:Uuid, name:String, members: HashSet<Uuid>},
-    Join {id:Uuid, name:String, members:HashSet<Uuid>},
+    GroupCreated {id:Uuid, name:String, members: HashSet<String>},
+    Join {id:Uuid, name:String, members:HashSet<String>},
     GroupMsg { from: String, group: Uuid, text: String, timestamp: DateTime<chrono::Local>},
     UpdateLstClient { list: HashSet<String>},
     SendChatMessages {messages: Vec<Message>},
