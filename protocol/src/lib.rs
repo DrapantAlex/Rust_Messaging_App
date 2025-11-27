@@ -22,6 +22,14 @@ pub struct MessageOut {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GroupOut {
+    pub id: Uuid,
+    pub name: String,
+    pub members: HashSet<String>, // username
+}
+
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum ClientToServer {
     Broadcast { text: String },
@@ -31,7 +39,8 @@ pub enum ClientToServer {
     GroupMsg { group: Uuid, text: String, timestamp: DateTime<chrono::Local>}, //AGGIUNGERE IL TIMESTAMP
     CreateGroup {id_creator: Uuid, name: String, members: HashSet<String> },
     GetChatMessages { to: String },
-    GetGroupMessages { to: String },
+    GetGroupMessages { group: Uuid },
+    GetUserGroups {}, 
     Login { username: String, password: String },
 }
 
@@ -45,7 +54,8 @@ pub enum ServerToClient {
     GroupMsg { from: String, group: Uuid, text: String, timestamp: DateTime<chrono::Local>},
     UpdateLstClient { list: HashSet<String>},
     SendChatMessages {to: String, messages: Vec<MessageOut>},
-    SendGroupMessages {messages: Vec<Message>},
+    SendGroupMessages { group: Uuid, messages: Vec<MessageOut> },
+    SendUserGroups { groups: Vec<GroupOut> },
     LoginSuccess { user_id: Uuid, username: String },
     LoginFailed { reason: String },
     Sys { text: String },

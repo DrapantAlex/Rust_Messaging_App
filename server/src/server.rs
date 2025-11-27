@@ -483,6 +483,7 @@ impl ServerState {
             let _ = tx.send(payload.clone());
         }
     }
+
     pub async fn handle_get_chat_messages(&self, from_conn: ConnectionId, to: String) {
         println!("entrato in handle get messages");
         let session = match self.get_session(from_conn) {
@@ -572,6 +573,215 @@ impl ServerState {
             let _ = tx.send(payload);
         }
     }
+
+        /// Carica dal DB tutti i gruppi a cui appartiene l'utente loggato
+    /// e li manda al client, aggiornando anche self.groups.
+    pub async fn handle_get_user_groups(&mut self, from_conn: ConnectionId) {
+        // 1) Verifica sessione
+        let session = match self.get_session(from_conn) {
+            Some(s) => s,
+            None => {
+                // non loggato: puoi anche usare send_error_to se vuoi
+                return;
+            }
+        };
+
+        let user_id = session.user_id;
+
+        // 2) Dal DB: tutti i group_id a cui appartiene l'utente
+        let group_ids = match groups::get_all_group_by_id(&self.db, user_id).await {
+            Ok(ids) => ids,
+            Err(e) => {
+                eprintln!("Errore DB in get_all_group_by_id({}): {:?}", user_id, e);
+                let _ = self.send_error_to(
+                    from_conn,
+                    "Errore interno: impossibile caricare i gruppi".to_string(),
+                );
+                return;
+            }
+        };
+
+        // 3) Per ogni gruppo, recupero i membri e costruisco la struttura da mandare al client
+        let mut groups_out: Vec<protocol::GroupOut> = Vec::new();
+
+        for group_id in group_ids {
+            // 3.a) Tutti i client (UUID) che appartengono al gruppo
+            let member_ids = match groups::get_all_client_by_idgroup(&self.db, group_id).await {
+                Ok(ids) => ids,
+                Err(e) => {
+                    eprintln!(
+                        "Errore DB in get_all_client_by_idgroup(group_id={}): {:?}",
+                        group_id, e
+                    );
+                    // salto questo gruppo ma continuo sugli altri
+                    continue;
+                }
+            };
+
+            if member_ids.is_empty() {
+                // gruppo "vuoto" a livello di tabella members_group:
+                // si può decidere se tenerlo lo stesso o ignorarlo
+                continue;
+            }
+
+            // 3.b) Risolvo gli UUID in username
+            let usernames_map = match clients::get_usernames_for_ids(&self.db, &member_ids).await {
+                Ok(m) => m,
+                Err(e) => {
+                    eprintln!(
+                        "Errore DB in get_usernames_for_ids per group_id {}: {}",
+                        group_id, e
+                    );
+                    continue;
+                }
+            };
+
+            // converto in HashSet<String> di username
+            let members_usernames: HashSet<String> = member_ids
+                .iter()
+                .map(|uid| {
+                    usernames_map
+                        .get(uid)
+                        .cloned()
+                        .unwrap_or_else(|| "unknown".to_string())
+                })
+                .collect();
+
+            // 3.c) Aggiorno lo stato in memoria (server usa username come chiave dei membri)
+            self.groups.insert(group_id, members_usernames.clone());
+
+            // 3.d) Recupero il nome del gruppo dal DB (se hai una funzione per farlo)
+            // Sostituisci con la tua funzione reale.
+            let group_name = match groups::get_group_name_by_id(&self.db, group_id).await {
+                Ok(name) => name,
+                Err(e) => {
+                    eprintln!(
+                        "Errore DB in get_group_name_by_id(group_id={}): {:?}",
+                        group_id, e
+                    );
+                    // Fallback: nome fittizio se non vuoi bloccare tutto
+                    format!("group-{}", group_id)
+                }
+            };
+
+            // 3.e) Preparo l'oggetto da mandare al client
+            groups_out.push(protocol::GroupOut {
+                id: group_id,
+                name: group_name,
+                members: members_usernames,
+            });
+        }
+
+        // 4) Invia la risposta al client
+        let tx = match self.clients_connection_to_channel.get(&from_conn).cloned() {
+            Some(tx) => tx,
+            None => {
+                // il client si è disconnesso nel frattempo
+                return;
+            }
+        };
+
+        let msg = S2C::SendUserGroups { groups: groups_out };
+
+        if let Ok(payload) = serde_json::to_string(&msg) {
+            let _ = tx.send(payload);
+        }
+    }
+
+        /// Carica dal DB tutti (o parte) dei messaggi di un gruppo e li manda al client.
+    pub async fn handle_get_group_messages(&self, from_conn: ConnectionId, group: GroupId) {
+        // 1) Verifica sessione
+        let session = match self.get_session(from_conn) {
+            Some(s) => s,
+            None => {
+                // non loggato
+                return;
+            }
+        };
+
+        let username = session.username.clone();
+
+        // 2) Verifica che l'utente sia membro del gruppo usando lo stato in memoria
+        let members = match self.groups.get(&group) {
+            Some(m) if m.contains(&username) => m,
+            _ => {
+                let _ = self.send_error_to(
+                    from_conn,
+                    "Gruppo inesistente o non sei membro del gruppo".to_string(),
+                );
+                return;
+            }
+        };
+
+        // (members al momento non lo usiamo, ma rende chiaro il controllo)
+
+        // 3) Recupera dal DB i messaggi del gruppo
+        let db_msgs = match messages::get_all_mess_of_group(&self.db, group).await {
+            Ok(ms) => ms,
+            Err(e) => {
+                eprintln!(
+                    "Errore DB in get_messages_for_group(group_id={}): {:?}",
+                    group, e
+                );
+                let _ = self.send_error_to(
+                    from_conn,
+                    "Errore interno: impossibile caricare i messaggi del gruppo".to_string(),
+                );
+                return;
+            }
+        };
+
+        // 4) Preparo l'insieme di tutti gli UUID mittenti per risolvere gli username
+        let mut id_set: HashSet<Uuid> = HashSet::new();
+        for msg in &db_msgs {
+            id_set.insert(msg.from);
+        }
+        let ids: Vec<Uuid> = id_set.into_iter().collect();
+
+        let username_map = match clients::get_usernames_for_ids(&self.db, &ids).await {
+            Ok(m) => m,
+            Err(e) => {
+                eprintln!("Errore recupero username per messaggi gruppo: {}", e);
+                return;
+            }
+        };
+
+        // 5) Converto in MessageOut (riuso lo stesso tipo usato per le chat)
+        let out_messages: Vec<protocol::MessageOut> = db_msgs
+            .into_iter()
+            .map(|msg| {
+                let from_name = username_map
+                    .get(&msg.from)
+                    .cloned()
+                    .unwrap_or_else(|| "unknown".to_string());
+
+                protocol::MessageOut {
+                    from: from_name,
+                    // per i messaggi di gruppo "to" è poco significativo;
+                    // puoi usare il nome del gruppo, una stringa vuota, o il group_id come stringa.
+                    to: String::new(),
+                    text: msg.text,
+                    timestamp: msg.timestamp,
+                }
+            })
+            .collect();
+
+        // 6) Invia al client
+        let tx = match self.clients_connection_to_channel.get(&from_conn).cloned() {
+            Some(tx) => tx,
+            None => return,
+        };
+
+        let msg = S2C::SendGroupMessages {
+            group,
+            messages: out_messages,
+        };
+
+        if let Ok(payload) = serde_json::to_string(&msg) {
+            let _ = tx.send(payload);
+        }
+    }
+
 }
 
 pub async fn process_command(state: Arc<Mutex<ServerState>>, id: ConnectionId, cmd: C2S) {
@@ -620,6 +830,14 @@ pub async fn process_command(state: Arc<Mutex<ServerState>>, id: ConnectionId, c
                             println!("L'utente ha richiesto i messaggi di chat: [{}]", to);
                             st.handle_get_chat_messages(id, to).await;
                             println!("processo finito");
+                            ServerAction::DoNothing
+                        }
+                        C2S::GetUserGroups {} => {
+                            st.handle_get_user_groups(id).await;
+                            ServerAction::DoNothing
+                        }
+                        C2S::GetGroupMessages { group } => {
+                            st.handle_get_group_messages(id, group).await;
                             ServerAction::DoNothing
                         }
                         _ => ServerAction::DoNothing,

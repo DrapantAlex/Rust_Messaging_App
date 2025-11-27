@@ -151,3 +151,21 @@ pub async fn total_number_groups(
     .await?;
     return Ok(tot_number_groups);
 }
+
+pub async fn get_group_name_by_id(
+    pool: &DbPool,
+    id_group: Uuid,
+) -> Result<String, sqlx::Error> {
+    let name: String = sqlx::query_scalar(
+        r#"
+            SELECT name_group
+            FROM groups
+            WHERE id_group = ?
+        "#
+    )
+    .bind(id_group.to_string())
+    .fetch_one(pool)
+    .await?;  // se non trova nulla -> RowNotFound
+
+    Ok(name)
+}
