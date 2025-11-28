@@ -103,7 +103,7 @@ fn render_side_panel(
     };
 
     // Sezione Messaggi Diretti
-    ui.heading(egui::RichText::new("Chat Dirette").strong().size(18.0));
+    ui.heading(egui::RichText::new("Chat Dirette").strong().size(20.0));
     egui::ScrollArea::vertical()
         .id_source("dm_scroll")
         .max_height(200.0)
@@ -120,7 +120,7 @@ fn render_side_panel(
                         let is_selected = state.selected_chat
                             == Some(ChatTarget::DirectMessage(username.clone()));
 
-                        let mut button = Button::new(username)
+                        let mut button = Button::new(egui::RichText::new(username).size(16.0))
                             .min_size(Vec2::new(ui.available_width(), 50.0))
                             .fill(Color32::WHITE);
 
@@ -163,9 +163,10 @@ fn render_side_panel(
             for (group_id, group) in &state.groups {
                 let is_selected = state.selected_chat == Some(ChatTarget::Group(*group_id));
 
-                let mut button = Button::new(format!("{}", group.name))
-                    .min_size(Vec2::new(ui.available_width(), 50.0))
-                    .fill(Color32::from_gray(240));
+                let mut button =
+                    Button::new(egui::RichText::new(format!("{}", group.name)).size(16.0))
+                        .min_size(Vec2::new(ui.available_width(), 50.0))
+                        .fill(Color32::from_gray(240));
 
                 if is_selected {
                     button = button.stroke(egui::Stroke::new(2.0, Color32::from_rgb(5, 94, 237)));
@@ -178,9 +179,9 @@ fn render_side_panel(
 
                         if !group_messages_exist {
                             // Non ci sono messaggi in cache -> richiedo al server
-                            let _ = client.sender.send(C2S::GetGroupMessages {
-                                group: *group_id,
-                            });
+                            let _ = client
+                                .sender
+                                .send(C2S::GetGroupMessages { group: *group_id });
                         }
 
                         // Imposto comunque il gruppo selezionato
@@ -201,13 +202,16 @@ fn render_side_panel(
                 .inner_margin(egui::Margin::symmetric(8.0, 15.0))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.label(format!("Il tuo id: {} ", my_username));
+                    ui.label(egui::RichText::new(format!("Ciao, {} ", my_username)).size(16.0));
                 });
 
-            let button_new_group =
-                egui::Button::new(RichText::new("Nuovo Gruppo".to_string()).color(Color32::WHITE))
-                    .min_size(egui::Vec2::new(ui.available_width(), 25.0))
-                    .fill(Color32::from_rgb(5, 94, 237));
+            let button_new_group = egui::Button::new(
+                RichText::new("Nuovo Gruppo".to_string())
+                    .size(18.0)
+                    .color(Color32::WHITE),
+            )
+            .min_size(egui::Vec2::new(ui.available_width(), 25.0))
+            .fill(Color32::from_rgb(5, 94, 237));
 
             if ui.add(button_new_group).clicked() {
                 state.creating_group = true;
@@ -381,27 +385,20 @@ fn render_group_chat(
     state: &mut AppState,
     client: &ClientHandle,
 ) {
-    // Header con nome gruppo e membri
-    if let Some(group) = state.groups.get(group_id) {
-        Frame::none()
-            .fill(Color32::from_rgb(4, 26, 125))
-            .inner_margin(Margin::same(8.0))
-            .rounding(6.0)
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(
-                        RichText::new(format!("👥 {}", group.name))
-                            .color(Color32::WHITE)
-                            .size(20.0)
-                            .heading(),
-                    );
-                    ui.label(
-                        RichText::new(format!("({} membri)", group.members.len()))
-                            .color(Color32::LIGHT_GRAY)
-                            .size(14.0),
-                    );
-                });
-            });
+    let action = render_groupchat_header(ui, &group_id.to_string());
+
+    if let Some(group_uuid) = action {
+        println!("Lascio il gruppo: {}", group_uuid);
+
+        let msg = C2S::Leave { group: group_uuid };
+
+        if let Err(e) = client.sender.send(msg) {
+            eprintln!("Errore nell'invio del comando al network thread: {:?}", e);
+        }
+
+        // Opzionale: Pulisci la selezione corrente nella UI
+        state.selected_chat = None;
+        state.groups.remove(group_id);
     }
 
     ui.separator();
@@ -595,6 +592,51 @@ fn render_chat_header(ui: &mut egui::Ui, id: &String) {
                 ui.add_space(ui.available_width()); // spinge il testo a sinistra, mantiene lo sfondo pieno
             });
         });
+}
+
+// Modifica la firma per restituire un Option<Uuid>
+fn render_groupchat_header(ui: &mut egui::Ui, id_str: &String) -> Option<Uuid> {
+    let mut group_to_leave = None;
+
+    Frame::none()
+        .fill(Color32::from_rgb(4, 26, 125))
+        .inner_margin(Margin::same(8.0)) // 'same' è una scorciatoia per top/bottom/left/right uguali
+        .rounding(6.0)
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                // 1. Titolo del gruppo (a sinistra)
+                ui.label(
+                    RichText::new(id_str)
+                        .color(Color32::WHITE)
+                        .size(20.0)
+                        .heading(),
+                );
+
+                // 2. Layout "Destra verso Sinistra" per il bottone
+                // Questo spinge tutto ciò che c'è dentro verso l'estrema destra
+                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                    // Tasto Rosso
+                    let btn = Button::new(
+                        RichText::new("Lascia Gruppo")
+                            .color(Color32::WHITE) // Testo bianco
+                            .strong(),
+                    )
+                    .fill(Color32::from_rgb(200, 0, 0)); // Sfondo Rosso scuro
+
+                    if ui.add(btn).clicked() {
+                        // Provo a convertire la stringa id in Uuid
+                        if let Ok(uuid) = Uuid::parse_str(id_str) {
+                            group_to_leave = Some(uuid);
+                        } else {
+                            eprintln!("Errore: L'ID del gruppo non è un UUID valido");
+                        }
+                    }
+                });
+            });
+        });
+
+    // Restituisce l'UUID se il tasto è stato premuto, altrimenti None
+    group_to_leave
 }
 
 fn render_messages(
