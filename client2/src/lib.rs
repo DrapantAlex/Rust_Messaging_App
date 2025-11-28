@@ -12,12 +12,12 @@ use uuid::Uuid;
 pub type ClientId = Uuid;
 pub type GroupId = Uuid;
 
-pub struct CustomGroupMessage {
+/* pub struct CustomGroupMessage {
     pub sender: String,
     pub content: String,
     pub receiver: Uuid,
     pub timestamp: chrono::DateTime<chrono::Local>,
-}
+} */
 
 pub struct ClientHandle {
     pub id: Uuid, //SENDER ID
@@ -25,12 +25,12 @@ pub struct ClientHandle {
     pub all_clients: Arc<Mutex<HashSet<String>>>,
 }
 
-#[derive(Debug, Clone)]
+/* #[derive(Debug, Clone)]
 pub struct Group {
     pub id: Uuid,
     pub name: String,
     pub members: HashSet<String>,
-}
+} */
 
 pub struct AppState {
     // AUTENTICAZIONE
@@ -43,11 +43,11 @@ pub struct AppState {
     pub connected_users: HashSet<String>,
     pub selected_chat: Option<ChatTarget>, //ChatTarget = Enum per selezionare DM/Gruppo
     //GESTIONE GRUPPI
-    pub groups: HashMap<Uuid, Group>, // ID gruppo / nome gruppo
+    pub groups: HashMap<Uuid, protocol::GroupOut>, // ID gruppo / nome gruppo
     //MESSAGGI
     //pub messages: Vec<CustomMessage>,
     pub messages: HashMap<String, Vec<protocol::MessageOut>>,
-    pub groupMessages: HashMap<Uuid, Vec<CustomGroupMessage>>,
+    pub groupMessages: HashMap<Uuid, Vec<protocol::MessageOut>>,
     //GESTIONE UI
     pub input_message: String,
     pub creating_group: bool,
@@ -108,9 +108,9 @@ impl AppState {
         }
     }
 
-    pub fn add_groupMessage(&mut self, msg: CustomGroupMessage) {
+    pub fn add_groupMessage(&mut self, group_id:Uuid, msg: protocol::MessageOut) {
         self.groupMessages
-            .entry(msg.receiver)
+            .entry(group_id)
             .or_insert_with(Vec::new)
             .push(msg);
     }
@@ -256,10 +256,11 @@ pub async fn connect(
                             app.groupMessages
                                 .entry(group)
                                 .or_insert_with(Vec::new)
-                                .push(CustomGroupMessage {
-                                    sender: from,
-                                    content: text,
-                                    receiver: group,
+                                .push(protocol::MessageOut {
+                                    from: from,
+                                    text: text,
+                                    // to per i gruppi è inutile
+                                    to: String::new(),
                                     timestamp: timestamp,
                                 });
                         }
@@ -276,7 +277,8 @@ pub async fn connect(
                             println!("GRUPPO CREATO: {}", name);
                             let mut app = app_state.lock().unwrap();
                             //aggiungo gruppo alla lista di gruppi
-                            app.groups.insert(id, Group { id, name, members });
+                            app.groups
+                                .insert(id, protocol::GroupOut { id, name, members });
                             // Seleziono automaticamente il nuovo gruppo -> solo per il creatore, infatti per la join no
                             app.selected_chat = Some(ChatTarget::Group(id));
                         }
@@ -284,7 +286,8 @@ pub async fn connect(
                             println!("JOIN: nuovo gruppo {}", name);
                             let mut app = app_state.lock().unwrap();
                             //aggiungo gruppo alla lista di gruppi
-                            app.groups.insert(id, Group { id, name, members });
+                            app.groups
+                                .insert(id, protocol::GroupOut { id, name, members });
                         }
                         Ok(S2C::LoginSuccess { user_id, username }) => {
                             let mut app = app_state.lock().unwrap();
@@ -303,8 +306,18 @@ pub async fn connect(
                             println!("MESSAGGI: {:?}", messages)
                             //
                         }
-                        Ok(S2C::SendGroupMessages { messages }) => {
-                            //
+                        Ok(S2C::SendGroupMessages { group, messages }) => {
+                            println!("Arrivato SendGroupMessages");
+                            let mut app = app_state.lock().unwrap();
+                            // Inserisci direttamente i MessageOut nella HashMap
+                            app.groupMessages.insert(group, messages);
+                        }
+                        Ok(S2C::SendUserGroups { groups }) => {
+                            println!("SendUserGroups arrivato");
+                            let mut app = app_state.lock().unwrap();
+                            for group in groups {
+                                app.groups.insert(group.id, group);
+                            }
                         }
                         Err(e) => println!("<< {txt} (non-JSON: {e})"),
                     }

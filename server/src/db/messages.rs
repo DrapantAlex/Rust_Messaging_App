@@ -26,7 +26,7 @@ impl From<DbMessage> for protocol::Message {
         protocol::Message {
             id_text: db.id_text,
             from: db.id_from,
-            to: db.id_client_to.unwrap(),
+            to: db.id_client_to.unwrap_or(Uuid::nil()),
             text: db.text,
             timestamp,
         }

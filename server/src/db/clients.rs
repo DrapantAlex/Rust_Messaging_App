@@ -231,6 +231,46 @@ pub async fn get_usernames_for_ids(
     Ok(map)
 }
 
+
+pub async fn get_ids_for_usernames(
+    pool: &DbPool,
+    usernames: &[String],
+) -> Result<HashMap<String, Uuid>, sqlx::Error> {
+    let mut map = HashMap::new();
+
+    if usernames.is_empty() {
+        return Ok(map);
+    }
+
+    // Crea placeholders per la clausola IN: "?, ?, ?"
+    let placeholders = usernames.iter().map(|_| "?").collect::<Vec<_>>().join(", ");
+    
+    // NOTA: Qui cerchiamo per nome_utente
+    let sql = format!(
+        "SELECT id_client, nome_utente FROM clients WHERE nome_utente IN ({})",
+        placeholders
+    );
+
+    let mut query = sqlx::query(&sql);
+    for name in usernames {
+        query = query.bind(name);
+    }
+
+    let rows = query.fetch_all(pool).await?;
+
+    for row in rows {
+        let id_str: String = row.try_get("id_client")?;
+        let nome: String = row.try_get("nome_utente")?;
+        
+        if let Ok(uuid) = Uuid::parse_str(&id_str) {
+            // Mappiamo: Username -> UUID
+            map.insert(nome, uuid);
+        }
+    }
+
+    Ok(map)
+}
+
 // ============================================================
 // PRIVATE HELPERS - funzioni interne, non esportate
 // ============================================================

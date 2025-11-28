@@ -172,7 +172,20 @@ fn render_side_panel(
                 }
 
                 if ui.add(button).clicked() {
-                    state.selected_chat = Some(ChatTarget::Group(*group_id));
+                    if let Some(client) = client {
+                        // Controllo se i messaggi per questo gruppo sono già nella cache
+                        let group_messages_exist = state.groupMessages.contains_key(group_id);
+
+                        if !group_messages_exist {
+                            // Non ci sono messaggi in cache -> richiedo al server
+                            let _ = client.sender.send(C2S::GetGroupMessages {
+                                group: *group_id,
+                            });
+                        }
+
+                        // Imposto comunque il gruppo selezionato
+                        state.selected_chat = Some(ChatTarget::Group(*group_id));
+                    }
                 }
             }
         });
@@ -412,7 +425,7 @@ fn render_group_chat(
                 if let Some(group_messages) = state.groupMessages.get(group_id) {
                     group_messages
                         .iter()
-                        .map(|msg| msg.sender.clone())
+                        .map(|msg| msg.from.clone())
                         .collect::<std::collections::HashSet<_>>()
                         .into_iter()
                         .map(|sender_username| {
@@ -430,34 +443,34 @@ fn render_group_chat(
                 let mut prev_msg_sender = String::new();
 
                 for msg in group_messages {
-                    let is_me = msg.sender == my_username;
+                    let is_me = msg.from == my_username;
 
                     ui.horizontal(|ui| {
                         if is_me {
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
-                                chat_bubble(ui, &msg.content, &msg.timestamp, true);
+                                chat_bubble(ui, &msg.text, &msg.timestamp, true);
                             });
                         } else {
                             ui.vertical(|ui| {
-                                if msg.sender != prev_msg_sender {
+                                if msg.from != prev_msg_sender {
                                     ui.label(
-                                        RichText::new(format!("{}", msg.sender))
+                                        RichText::new(format!("{}", msg.from))
                                             .size(10.0)
                                             .color(Color32::GRAY),
                                     );
                                 }
                                 ui.horizontal(|ui| {
                                     let color = user_colors
-                                        .get(&msg.sender)
+                                        .get(&msg.from)
                                         .copied()
                                         .unwrap_or(Color32::GRAY);
-                                    chat_bubble_colored(ui, &msg.content, &msg.timestamp, color);
+                                    chat_bubble_colored(ui, &msg.text, &msg.timestamp, color);
                                 });
                             });
                         }
                     });
                     ui.add_space(3.0);
-                    prev_msg_sender = msg.sender.clone();
+                    prev_msg_sender = msg.from.clone();
                 }
             } else {
                 ui.centered_and_justified(|ui| {
@@ -502,12 +515,16 @@ fn render_group_chat(
                 // Invia messaggio al gruppo
 
                 // COMMENTATA PERCHè IL MESSAGGIO VIENE AGGIUNTO QUANDO VIENE RICEVUTO, DATO CHE IL SERVER INOLTRA A TUTTI
-                state.add_groupMessage(CustomGroupMessage {
-                    sender: my_username.clone(),
-                    receiver: *group_id,
-                    content: state.input_message.clone(),
-                    timestamp: chrono::Local::now(),
-                });
+                state.add_groupMessage(
+                    *group_id,
+                    protocol::MessageOut {
+                        from: my_username.clone(),
+                        //inutile il to
+                        to: String::new(),
+                        text: state.input_message.clone(),
+                        timestamp: chrono::Local::now(),
+                    },
+                );
 
                 let _ = client.sender.send(C2S::GroupMsg {
                     group: *group_id,

@@ -40,7 +40,6 @@ pub enum ClientToServer {
     CreateGroup {id_creator: Uuid, name: String, members: HashSet<String> },
     GetChatMessages { to: String },
     GetGroupMessages { group: Uuid },
-    GetUserGroups {}, 
     Login { username: String, password: String },
 }
 
