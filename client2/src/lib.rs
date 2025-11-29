@@ -98,14 +98,16 @@ impl AppState {
             .push(msg);
     }
 
-    pub fn add_messages(&mut self, msgs: Vec<protocol::MessageOut>) {
+    pub fn add_messages(&mut self, to:String, msgs: Vec<protocol::MessageOut>) {
+
         for msg in msgs {
             // inserisce o crea il vec per la chiave msg.to e ci fa push del messaggio
             self.messages
-                .entry(msg.to.clone())
+                .entry(to.clone())
                 .or_insert_with(Vec::new)
                 .push(msg);
         }
+        println!("MESSAGGI DEL CLIENT:{:?}",self.messages);
     }
 
     pub fn add_groupMessage(&mut self, group_id:Uuid, msg: protocol::MessageOut) {
@@ -300,9 +302,9 @@ pub async fn connect(
                             app.login_error = Some(reason);
                         }
                         Ok(S2C::SendChatMessages { to, messages }) => {
-                            println!("RICEVUTA SENDCHATMESSAGES");
+                            println!("RICEVUTA SENDCHATMESSAGES: {} {:?}",to,messages);
                             let mut app = app_state.lock().unwrap();
-                            app.add_messages(messages.clone());
+                            app.add_messages(to.clone(),messages.clone());
                             println!("MESSAGGI: {:?}", messages)
                             //
                         }

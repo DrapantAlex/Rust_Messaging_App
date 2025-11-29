@@ -133,8 +133,9 @@ fn render_side_panel(
                             if let Some(client) = client {
                                 // Controllo se i messaggi per questa chat sono già nella cache
                                 let chat_exists = state.messages.contains_key(&username.clone());
-
+                                println!("Chat exists {}", chat_exists);
                                 if !chat_exists {
+                                    println!("SI");
                                     // Non ci sono messaggi in cache -> richiedo al server
                                     let _ = client.sender.send(C2S::GetChatMessages {
                                         to: username.clone(),
@@ -645,25 +646,28 @@ fn render_messages(
     messages: &HashMap<String, Vec<protocol::MessageOut>>,
     my_id: &String,
 ) {
-    // QUESTA SEZIONE POI ANDRà CAMBIATA QUANDO MODIFICHERò IL VETTORE MESSAGES CON UNA MAPPA
-    // Per le chat dirette, devi raccogliere i messaggi da entrambe le direzioni
-    let mut dm_messages: Vec<&protocol::MessageOut> = Vec::new();
-
-    // Messaggi inviati da me all'altro utente
-    if let Some(sent_messages) = messages.get(chat_id) {
-        dm_messages.extend(sent_messages.iter().filter(|msg| msg.from == *my_id));
-    }
-
-    // Messaggi ricevuti dall'altro utente
-    if let Some(received_messages) = messages.get(my_id) {
-        dm_messages.extend(received_messages.iter().filter(|msg| msg.from == *chat_id));
-    }
+    // Per le chat dirette con l'utente specificato
+    let dm_messages: &Vec<protocol::MessageOut> = match messages.get(chat_id) {
+        Some(msgs) => msgs,
+        None => {
+            // Nessun messaggio per questa chat
+            ui.centered_and_justified(|ui| {
+                ui.label(
+                    RichText::new("Nessun messaggio ancora")
+                        .size(14.0)
+                        .color(Color32::GRAY),
+                );
+            });
+            return;
+        }
+    };
 
     // Ordina per timestamp per mostrare i messaggi in ordine cronologico
-    dm_messages.sort_by_key(|msg| msg.timestamp);
+    let mut sorted_messages: Vec<_> = dm_messages.iter().collect();
+    sorted_messages.sort_by_key(|msg| msg.timestamp);
 
     // Mostra i messaggi
-    for msg in dm_messages {
+    for msg in sorted_messages {
         let is_me = msg.from == *my_id;
         ui.horizontal(|ui| {
             if is_me {
