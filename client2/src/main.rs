@@ -4,7 +4,7 @@ use eframe::egui::{self, Id, Margin, TopBottomPanel};
 use egui::{Align, Button, Checkbox, Color32, Frame, RichText, TextEdit, Vec2, Window};
 use protocol::{ClientToServer as C2S, ServerToClient as S2C};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{Arc, Mutex},
 };
 use uuid::Uuid;
@@ -386,7 +386,14 @@ fn render_group_chat(
     state: &mut AppState,
     client: &ClientHandle,
 ) {
-    let action = render_groupchat_header(ui, &group_id.to_string());
+    let empty_set: HashSet<String> = HashSet::new();
+    let members = state
+        .groups
+        .get(group_id)
+        .map(|g| &g.members)
+        .unwrap_or(&empty_set);
+
+    let action = render_groupchat_header(ui, &group_id.to_string(), members);
 
     if let Some(group_uuid) = action {
         println!("Lascio il gruppo: {}", group_uuid);
@@ -596,50 +603,61 @@ fn render_chat_header(ui: &mut egui::Ui, id: &String) {
 }
 
 // Modifica la firma per restituire un Option<Uuid>
-fn render_groupchat_header(ui: &mut egui::Ui, id_str: &String) -> Option<Uuid> {
+fn render_groupchat_header(
+    ui: &mut egui::Ui,
+    group_name: &String,
+    members: &HashSet<String>,
+) -> Option<Uuid> {
     let mut group_to_leave = None;
 
     Frame::none()
         .fill(Color32::from_rgb(4, 26, 125))
-        .inner_margin(Margin::same(8.0)) // 'same' è una scorciatoia per top/bottom/left/right uguali
+        .inner_margin(Margin::same(8.0))
         .rounding(6.0)
         .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                // 1. Titolo del gruppo (a sinistra)
-                ui.label(
-                    RichText::new(id_str)
-                        .color(Color32::WHITE)
-                        .size(20.0)
-                        .heading(),
-                );
+            ui.vertical(|ui| {
+                // Riga principale con titolo e bottone
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new(group_name)
+                            .color(Color32::WHITE)
+                            .size(20.0)
+                            .heading(),
+                    );
 
-                // 2. Layout "Destra verso Sinistra" per il bottone
-                // Questo spinge tutto ciò che c'è dentro verso l'estrema destra
-                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                    // Tasto Rosso
-                    let btn = Button::new(
-                        RichText::new("Lascia Gruppo")
-                            .color(Color32::WHITE) // Testo bianco
-                            .strong(),
-                    )
-                    .fill(Color32::from_rgb(200, 0, 0)); // Sfondo Rosso scuro
+                    ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                        let btn = Button::new(
+                            RichText::new("Lascia Gruppo")
+                                .color(Color32::WHITE)
+                                .strong(),
+                        )
+                        .fill(Color32::from_rgb(200, 0, 0));
 
-                    if ui.add(btn).clicked() {
-                        // Provo a convertire la stringa id in Uuid
-                        if let Ok(uuid) = Uuid::parse_str(id_str) {
-                            group_to_leave = Some(uuid);
-                        } else {
-                            eprintln!("Errore: L'ID del gruppo non è un UUID valido");
+                        if ui.add(btn).clicked() {
+                            if let Ok(uuid) = Uuid::parse_str(group_name) {
+                                group_to_leave = Some(uuid);
+                            }
                         }
+                    });
+                });
+
+                // Lista espandibile dei membri
+                egui::CollapsingHeader::new(
+                    RichText::new(format!("👥 {} membri", members.len()))
+                        .color(Color32::from_gray(200))
+                        .size(12.0),
+                )
+                .default_open(false)
+                .show(ui, |ui| {
+                    for member in members {
+                        ui.label(RichText::new(format!("• {}", member)).color(Color32::WHITE));
                     }
                 });
             });
         });
 
-    // Restituisce l'UUID se il tasto è stato premuto, altrimenti None
     group_to_leave
 }
-
 fn render_messages(
     ui: &mut egui::Ui,
     chat_id: &String,
