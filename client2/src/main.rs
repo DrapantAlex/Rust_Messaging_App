@@ -387,13 +387,14 @@ fn render_group_chat(
     client: &ClientHandle,
 ) {
     let empty_set: HashSet<String> = HashSet::new();
-    let members = state
+
+    let (group_name, members) = state
         .groups
         .get(group_id)
-        .map(|g| &g.members)
-        .unwrap_or(&empty_set);
+        .map(|g| (g.name.clone(), &g.members))
+        .unwrap_or_else(|| ("Gruppo sconosciuto".to_string(), &empty_set));
 
-    let action = render_groupchat_header(ui, &group_id.to_string(), members);
+    let action = render_groupchat_header(ui, &group_id.to_string(), &group_name, members);
 
     if let Some(group_uuid) = action {
         println!("Lascio il gruppo: {}", group_uuid);
@@ -605,6 +606,7 @@ fn render_chat_header(ui: &mut egui::Ui, id: &String) {
 // Modifica la firma per restituire un Option<Uuid>
 fn render_groupchat_header(
     ui: &mut egui::Ui,
+    group_id: &String,
     group_name: &String,
     members: &HashSet<String>,
 ) -> Option<Uuid> {
@@ -631,10 +633,10 @@ fn render_groupchat_header(
                                 .color(Color32::WHITE)
                                 .strong(),
                         )
-                        .fill(Color32::from_rgb(200, 0, 0));
+                        .fill(Color32::from_rgb(138, 43, 52));
 
                         if ui.add(btn).clicked() {
-                            if let Ok(uuid) = Uuid::parse_str(group_name) {
+                            if let Ok(uuid) = Uuid::parse_str(group_id) {
                                 group_to_leave = Some(uuid);
                             }
                         }
