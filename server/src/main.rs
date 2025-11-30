@@ -11,8 +11,6 @@ use uuid::Uuid; // libreria per generare id
 mod server;
 use server::{ConnectionId, ServerState, Tx};
 
-mod hub;
-use hub::AdminHub;
 
 mod db;
 use db::DbPool; // Importa il tipo del Pool
@@ -49,19 +47,12 @@ async fn main() {
     // clients hashMap: <Id,Sender>
     let state: Arc<Mutex<ServerState>> = Arc::new(Mutex::new(ServerState::new(db_pool)));
 
-    // Avvia canale con la gui
-    let admin = Arc::new(AdminHub::new(state.clone()));
-    let admin_ws = admin.clone();
-    tokio::spawn(async move {
-        // porta dedicata per la GUI admin
-        let _ = admin_ws.spawn_ws("127.0.0.1:9002").await;
-    });
+    
 
     /*listener.accept() -> il server si mette in ascolto passivamente sulla porta addr e attende una richiesta. Se la richiesta è accettata,
     gli viene restituito un TcpStream*/
     while let Ok((stream, _)) = listener.accept().await {
         let state_accept = Arc::clone(&state);
-        let admin_hub = Arc::clone(&admin);
 
         // CREAZIONE THREAD PER UNA NUOVA CONNESSIONE
         tokio::spawn(async move {
@@ -83,8 +74,7 @@ async fn main() {
                 let mut st = state_accept.lock().await;
                 st.add_client(id, tx.clone());
             }
-            //Aggiornamento GUI server
-            admin_hub.publish().await;
+            
 
             // Invia Welcome { id } in JSON
             let welcome = S2C::Welcome { id };
@@ -142,9 +132,8 @@ async fn main() {
                     let mut st = state_read.lock().await;
                     st.remove_client(id);
                     // Invio a tutti i client la lista broadcast aggiornata
-                    st.broadcast_client_list();
+                    st.broadcast_client_list().await;
                 }
-                admin_hub.publish().await;
             });
 
             // Se uno dei due task termina, ferma anche l’altro
