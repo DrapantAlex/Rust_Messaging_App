@@ -51,6 +51,7 @@ pub enum ServerToClient {
     GroupCreated {id:Uuid, name:String, members: HashSet<String>},
     Join {id:Uuid, name:String, members:HashSet<String>},
     GroupMsg { from: String, group: Uuid, text: String, timestamp: DateTime<chrono::Local>},
+    UserLeft {group:Uuid, user:String},
     UpdateLstClient { list: HashSet<String>},
     SendChatMessages {to: String, messages: Vec<MessageOut>},
     SendGroupMessages { group: Uuid, messages: Vec<MessageOut> },

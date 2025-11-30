@@ -91,15 +91,14 @@ impl Default for AppState {
 }
 
 impl AppState {
-    pub fn add_message(&mut self, chat:String, msg: protocol::MessageOut) {
+    pub fn add_message(&mut self, chat: String, msg: protocol::MessageOut) {
         self.messages
             .entry(chat.clone())
             .or_insert_with(Vec::new)
             .push(msg);
     }
 
-    pub fn add_messages(&mut self, to:String, msgs: Vec<protocol::MessageOut>) {
-
+    pub fn add_messages(&mut self, to: String, msgs: Vec<protocol::MessageOut>) {
         for msg in msgs {
             // inserisce o crea il vec per la chiave msg.to e ci fa push del messaggio
             self.messages
@@ -107,10 +106,10 @@ impl AppState {
                 .or_insert_with(Vec::new)
                 .push(msg);
         }
-        println!("MESSAGGI DEL CLIENT:{:?}",self.messages);
+        println!("MESSAGGI DEL CLIENT:{:?}", self.messages);
     }
 
-    pub fn add_groupMessage(&mut self, group_id:Uuid, msg: protocol::MessageOut) {
+    pub fn add_groupMessage(&mut self, group_id: Uuid, msg: protocol::MessageOut) {
         self.groupMessages
             .entry(group_id)
             .or_insert_with(Vec::new)
@@ -239,12 +238,15 @@ pub async fn connect(
                                     return; // o continua, a seconda della logica
                                 }
                             };
-                            app_unlocked.add_message(from.clone(),protocol::MessageOut {
-                                from: from,
-                                text: text,
-                                timestamp: timestamp,
-                                to: receiver_username,
-                            });
+                            app_unlocked.add_message(
+                                from.clone(),
+                                protocol::MessageOut {
+                                    from: from,
+                                    text: text,
+                                    timestamp: timestamp,
+                                    to: receiver_username,
+                                },
+                            );
                             //println!("Reader thread MyApp ptr: {:p}", &*app_unlocked);
                         }
                         Ok(S2C::GroupMsg {
@@ -265,6 +267,26 @@ pub async fn connect(
                                     to: String::new(),
                                     timestamp: timestamp,
                                 });
+                        }
+                        Ok(S2C::UserLeft { group, user }) => {
+                            println!("{} ha lasciato il gruppo! {:?}", user, group);
+
+                            let mut app = app_state.lock().unwrap();
+
+                            // Rimuovi l'utente dai membri del gruppo
+                            if let Some(group_data) = app.groups.get_mut(&group) {
+                                group_data.members.remove(&user);
+
+                                // Opzionale: Se il gruppo è vuoto, rimuovilo completamente
+                                if group_data.members.is_empty() {
+                                    app.groups.remove(&group);
+
+                                    // Se era il gruppo selezionato, deselezionalo
+                                    if app.selected_chat == Some(ChatTarget::Group(group)) {
+                                        app.selected_chat = None;
+                                    }
+                                }
+                            }
                         }
                         Ok(S2C::Sys { text }) => println!("[SYS] {text}"),
                         Ok(S2C::Err { text }) => eprintln!("[ERR] {text}"),
@@ -302,9 +324,9 @@ pub async fn connect(
                             app.login_error = Some(reason);
                         }
                         Ok(S2C::SendChatMessages { to, messages }) => {
-                            println!("RICEVUTA SENDCHATMESSAGES: {} {:?}",to,messages);
+                            println!("RICEVUTA SENDCHATMESSAGES: {} {:?}", to, messages);
                             let mut app = app_state.lock().unwrap();
-                            app.add_messages(to.clone(),messages.clone());
+                            app.add_messages(to.clone(), messages.clone());
                             println!("MESSAGGI: {:?}", messages)
                             //
                         }

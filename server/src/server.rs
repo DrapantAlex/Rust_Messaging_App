@@ -364,7 +364,7 @@ impl ServerState {
             }
         };
 
-        // 2. Aggiorno il DB usando user_id (qui self è solo &mut per via della firma, ma l'uso è & self.db)
+        // 2. Aggiorno il DB usando user_id
         if let Err(e) = groups::leave_group(&self.db, user_id, group_id).await {
             eprintln!(
                 "Errore DB durante leave_group (user_id={}, group_id={}): {e:?}",
@@ -376,13 +376,46 @@ impl ServerState {
             );
         }
 
-        // 3. Ora posso prendere il borrow mutabile di self.groups e usare username già clonato
+        // 3. Raccogli i membri rimanenti PRIMA di rimuovere l'utente
+        let remaining_members: Vec<String> = self
+            .groups
+            .get(&group_id)
+            .map(|members| {
+                members
+                    .iter()
+                    .filter(|&member| member != &username)
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        // 4. Rimuovi l'utente dal gruppo in memoria
         if let Some(members) = self.groups.get_mut(&group_id) {
             members.remove(&username);
         }
 
-        // 4. Rimuovi gruppi vuoti
+        // 5. Rimuovi gruppi vuoti
         self.groups.retain(|_, members| !members.is_empty());
+
+        // 6. Notifica gli altri membri del gruppo
+        if !remaining_members.is_empty() {
+            let payload = S2C::UserLeft {
+                group: group_id,
+                user: username,
+            };
+
+            // Trova le connessioni dei membri rimanenti
+            let targets: Vec<Tx> = self
+                .sessions
+                .iter()
+                .filter(|(_, session)| remaining_members.contains(&session.username))
+                .filter_map(|(conn_id, _)| self.clients_connection_to_channel.get(conn_id).cloned())
+                .collect();
+
+            if !targets.is_empty() {
+                return ServerAction::SendTo(targets, serde_json::to_string(&payload).unwrap());
+            }
+        }
 
         ServerAction::DoNothing
     }
