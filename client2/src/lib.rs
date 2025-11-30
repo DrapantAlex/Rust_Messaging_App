@@ -91,9 +91,9 @@ impl Default for AppState {
 }
 
 impl AppState {
-    pub fn add_message(&mut self, msg: protocol::MessageOut) {
+    pub fn add_message(&mut self, chat:String, msg: protocol::MessageOut) {
         self.messages
-            .entry(msg.to.clone())
+            .entry(chat.clone())
             .or_insert_with(Vec::new)
             .push(msg);
     }
@@ -239,7 +239,7 @@ pub async fn connect(
                                     return; // o continua, a seconda della logica
                                 }
                             };
-                            app_unlocked.add_message(protocol::MessageOut {
+                            app_unlocked.add_message(from.clone(),protocol::MessageOut {
                                 from: from,
                                 text: text,
                                 timestamp: timestamp,

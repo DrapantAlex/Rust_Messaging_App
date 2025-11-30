@@ -552,14 +552,14 @@ fn invia_messaggio(
     text_edit_id: Id,
     ui: &mut egui::Ui,
 ) {
-    println!("Messaggio inviato: {} a: {}", state.input_message, other_id);
+    println!("Messaggio inviato: {} a: {}", state.input_message, other_id.clone());
 
     let my_username = match &state.auth_state {
         AuthState::Authenticated { username, .. } => username,
         _ => return, // Non autenticato, esci
     };
 
-    state.add_message(protocol::MessageOut {
+    state.add_message(other_id.clone(), protocol::MessageOut {
         from: my_username.clone(),
         to: other_id.clone(),
         text: state.input_message.clone(),
