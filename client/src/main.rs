@@ -26,7 +26,7 @@ impl Ruggine {
         runtime.spawn(async move {
             match connect("ws://127.0.0.1:9001", state_clone).await {
                 Ok(handle) => {
-                    println!("Connesso! ID:{}", handle.id);
+                    //println!("Connesso! ID:{}", handle.id);
                     *handle_clone.lock().unwrap() = Some(handle)
                 }
                 Err(e) => eprintln!("ERRORE CONNESSIONE {}", e),
@@ -133,9 +133,7 @@ fn render_side_panel(
                             if let Some(client) = client {
                                 // Controllo se i messaggi per questa chat sono già nella cache
                                 let chat_exists = state.messages.contains_key(&username.clone());
-                                println!("Chat exists {}", chat_exists);
                                 if !chat_exists {
-                                    println!("SI");
                                     // Non ci sono messaggi in cache -> richiedo al server
                                     let _ = client.sender.send(C2S::GetChatMessages {
                                         to: username.clone(),
@@ -256,10 +254,10 @@ fn render_side_panel(
 
                         ui.horizontal(|ui| {
                             if ui.button("Crea gruppo").clicked() {
-                                println!(
+                                /* println!(
                                     "Creazione gruppo con utenti: {:?}",
                                     state.group_selected_users
-                                );
+                                ); */
                                 let _ = client.sender.send(C2S::CreateGroup {
                                     id_creator: client.id,
                                     name: state.group_name.clone(),
@@ -397,7 +395,6 @@ fn render_group_chat(
     let action = render_groupchat_header(ui, &group_id.to_string(), &group_name, members);
 
     if let Some(group_uuid) = action {
-        println!("Lascio il gruppo: {}", group_uuid);
 
         let msg = C2S::Leave { group: group_uuid };
 
@@ -552,7 +549,7 @@ fn invia_messaggio(
     text_edit_id: Id,
     ui: &mut egui::Ui,
 ) {
-    println!("Messaggio inviato: {} a: {}", state.input_message, other_id.clone());
+    //println!("Messaggio inviato: {} a: {}", state.input_message, other_id.clone());
 
     let my_username = match &state.auth_state {
         AuthState::Authenticated { username, .. } => username,

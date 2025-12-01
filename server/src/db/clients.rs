@@ -86,28 +86,26 @@ pub async fn authenticate_client(
     nome_utente: String,
     password: String, // password in chiaro dal client
 ) -> Result<Clients, String> {
-    println!("Entrato in authenticate_client");
     //  Trova client nel DB
     let client = get_client_by_username(pool, &nome_utente)
         .await
         .map_err(|e| e.to_string())?
         .ok_or("Username non trovato")?;
 
-    println!("Client trovato: {:?}", client.nome_utente);
 
-    println!("Salt dal DB: {}", client.salt);
-    println!("Password inserita: {}", password);
+    /* println!("Salt dal DB: {}", client.salt);
+    println!("Password inserita: {}", password); */
 
     // 2. Verifica password
     let computed_hash = _hash_password(&password, &client.salt); 
-    println!("Hash calcolato:  {}", computed_hash);
+    /* println!("Hash calcolato:  {}", computed_hash);
     println!("Hash nel DB:     {}", client.password);
-    println!("Match: {}", computed_hash == client.password);
+    println!("Match: {}", computed_hash == client.password); */
     if computed_hash != client.password {
         return Err("Password errata".into());
     }
 
-   println!("Autenticazione riuscita!");
+   //println!("Autenticazione riuscita!");
 
     // 3. Autenticazione riuscita
     Ok(client)
@@ -119,7 +117,6 @@ pub async fn get_client_by_username(
     nome_utente: &str
 ) -> Result<Option<Clients>, sqlx::Error> {
     
-    println!("1. Entrato in get_client_by_username");
     
     let row = sqlx::query(
         "SELECT id_client, nome_utente, password, salt FROM clients WHERE nome_utente = ?"
@@ -128,29 +125,22 @@ pub async fn get_client_by_username(
     .fetch_optional(pool)
     .await?;
     
-    println!("2. Query completata, row.is_some() = {}", row.is_some());
     
     match row {
         Some(r) => {
-            println!("3. Deserializzazione in corso...");
             
             let id_str: String = r.try_get("id_client")?;
-            println!("   - id_client: {}", id_str);
             
             let nome_utente_db: String = r.try_get("nome_utente")?;
-            println!("   - nome_utente: {}", nome_utente_db);
             
             let password_db: String = r.try_get("password")?;
-            println!("   - password recuperata");
             
             let salt_db: String = r.try_get("salt")?;
-            println!("   - salt recuperato");
             
             let uuid = Uuid::parse_str(&id_str).map_err(|e| {
                 eprintln!("Errore parsing UUID: {:?}", e);
                 sqlx::Error::Decode(Box::new(e))
             })?;
-            println!("   - UUID parsato con successo");
             
             let client = Clients {
                 id_client: uuid,
@@ -159,7 +149,6 @@ pub async fn get_client_by_username(
                 salt: salt_db,
             };
             
-            println!("4. Client deserializzato: {:?}", client.nome_utente);
             Ok(Some(client))  // <-- IMPORTANTE: ritorna Some(client) invece di None!
         }
         None => {
