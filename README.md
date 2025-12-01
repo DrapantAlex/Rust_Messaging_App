@@ -2,28 +2,51 @@
 
 **Ruggine** Descrizione
 
-## Struttura del Progetto
 
-Il progetto è organizzato come un **Rust Workspace** suddiviso in tre crate principali:
+## Introduzione
 
-- **`protocol/`**
-- **`server/`**
-- **`client/`**
+## Indice
+- [Manuale Utente](#manuale-utente)
+- [Manuale Progettista](#manuale-progettista)
 
-# Struttura del Database
+# Manuale Utente
 
-## Funzionalità
+### 1 Introduzione
 
-In conformità con le specifiche del progetto "Ruggine":
+### 2 Installazione
+
+#### 2.1 Download e setup
+
+#### 2.2 Avvio e accesso
+
+### Funzionalità
 
 - **Autenticazione:** Login, gestione credenziali db
 - **Messaggistica:** Scambio dei messaggi tra chat private e gruppi, protocol.rs
 - **Gestione Gruppi:** Gruppi privati solo su invito
 - **Monitoring & Logging:** Contenuto del file di log
 
-## Interfaccia grafica
+### Flusso di utilizzo tipico
+
+## Manuale del progettista
+
+### Struttura del Progetto
+Il progetto è organizzato come un **Rust Workspace** suddiviso in tre crate principali:
+
+- **`protocol/`**
+- **`server/`**
+- **`client/`**
+
+### Architettura del sistema
+
+
+### Struttura del Database
+
+
+
+### Interfaccia grafica
 Screenshots
 
-## Eseguibile
+### Eseguibile
 - Dimensione dell'eseguibile
 - Piattaforme su cui può essere eseguito 
