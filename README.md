@@ -5,10 +5,15 @@
 
 ## Introduzione
 
-Queso documento descrive il **Progetto 2.1 – Ruggine: App di Chat Testuale**, sviluppato per il corso di **Programmazione di sistema**. L'obiettivo di questo progetto è realizzare un'applicazione, dal titolo Ruggine, di tipo client/server per gestire una chat di scambio di messaggi testuali. La chat prevede la possibilità di creare gruppi di utenti per la condivisione di messaggi. 
-L'ammissione alla chat è effettuata al primo avvio del programma, inviando al server una richiesta di login, inserendo username e password, mentre l'ingresso in un gruppo avviene solo su invito.
-Il programma prevede la possibilità di girare su almeno 2 diverse piattaforme (Windows, MacOS).
-Infine, nella parte finale del README, saranno presenti le prestazioni del sistema in termini di consumo di tempo di CPU e di dimensione dell'applicativo. Vengono anche generati i file log, riportando i dettagli sull'utilizzo della CPU ogni 2 minuti.
+Queso documento descrive il **Progetto 2.1 – Ruggine: App di Chat Testuale**, sviluppato per il corso di **Programmazione di sistema**. L'obiettivo di questo progetto è realizzare un'applicazione, dal titolo Ruggine, di tipo client/server per gestire una chat di scambio di messaggi testuali. 
+
+### Partecipanti al gruppo
+- **Simone Columbaro – s...**  
+- **Alex Drapant – s...**  
+- **Lorenzo Brasolin – s349526**  
+- **Elia – s...**  
+
+La documentazione prodotta è articolata in più sezioni, ciascuna finalizzata a descrivere il progetto da punti di vista differenti: dalla progettazione all'utilizzo.  
 
 
 ## Indice
@@ -18,7 +23,30 @@ Infine, nella parte finale del README, saranno presenti le prestazioni del siste
 # Manuale Utente
 
 ### 1 Introduzione
+La chat prevede la possibilità di creare gruppi di utenti per la condivisione di messaggi. 
+L'ammissione alla chat è effettuata al primo avvio del programma, inviando al server una richiesta di login, inserendo username e password, mentre l'ingresso in un gruppo avviene solo su invito.
+Il programma prevede la possibilità di girare su almeno due diverse piattaforme (Windows, MacOS).
+Nella parte finale di questo documento, saranno presenti le prestazioni del sistema in termini di consumo di tempo di CPU e di dimensione dell'applicativo. Vengono anche generati i file log, riportando i dettagli sull'utilizzo della CPU ogni 2 minuti.
 #### Requisiti principali
+Il sistema, quindi deve prevedere:
+- Creare conversazioni individuali o di gruppo.
+- Inviare e ricevere messaggi in tempo reale.
+- Poter leggere conversazioni passate. Questo è possibile grazie al login.
+- Il programma deve poter girare su almeno due diverse piattaforme, noi avviamo optato per : Windows e MacOS.
+- La creazione di log con i dettagli dell'utilizzo della CPU e una dimensione non troppo elevata del file applicativo.
+
+#### Requisiti tecnici 
+
+**Sistema operativo** 
+- Windows 10 o successivo.
+- MacOS 12 o successivo.
+
+**Connessione di rete**  
+- Rete Wi-Fi generica.   
+
+**Requisiti software**  
+- Rust : ≥ 1.80+.
+- Visual Studio Build Tools (C++ workload) su Windows mentre Xcode Command Line Tools su MacOS.
 
 ### 2 Installazione
 
