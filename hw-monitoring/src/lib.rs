@@ -17,10 +17,11 @@ impl CpuMonitor {
     // Create a new CPU monitor for a specific process
     // process_name: "server", "client"...
     pub fn new(process_name: &str) -> Self {
+        let full_name = format!("{}-{}", process_name, std::process::id());
         let log_path = "logs/cpu_usage.log".to_string();
         
         Self {
-            process_name: process_name.to_string(),
+            process_name: full_name,
             log_path,
             system: Arc::new(Mutex::new(System::new_with_specifics(
                 RefreshKind::new().with_processes(ProcessRefreshKind::new().with_cpu())
