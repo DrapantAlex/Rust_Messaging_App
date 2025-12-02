@@ -17,6 +17,8 @@ use db::DbPool; // Importa il tipo del Pool
 
 type Rx = mpsc::UnboundedReceiver<String>;
 
+use hw_monitoring::CpuMonitor;
+
 #[tokio::main]
 async fn main() {
     let addr = "127.0.0.1:9001";
@@ -43,6 +45,12 @@ async fn main() {
             return;
         }
     };
+
+    // start logging hw monitoring
+    let monitor = CpuMonitor::new("server");
+    tokio::spawn(async move {
+        monitor.start_monitoring().await;
+    });
 
     // clients hashMap: <Id,Sender>
     let state: Arc<Mutex<ServerState>> = Arc::new(Mutex::new(ServerState::new(db_pool)));

@@ -905,6 +905,12 @@ fn main() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let handle = rt.handle().clone();
 
+    // start cpu monitoring on a separate task
+    let monitor = hw_monitoring::CpuMonitor::new("client");
+    handle.spawn(async move {
+        monitor.start_monitoring().await;
+    });
+
     let native_options = eframe::NativeOptions::default();
 
     let _ = eframe::run_native(
