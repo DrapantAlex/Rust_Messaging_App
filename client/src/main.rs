@@ -9,6 +9,8 @@ use std::{
 };
 use uuid::Uuid;
 
+use std::env; // to obtain the address from cli
+
 struct Ruggine {
     state: Arc<Mutex<AppState>>,
     client_handle: Arc<Mutex<Option<ClientHandle>>>,
@@ -23,10 +25,22 @@ impl Ruggine {
         let state_clone = Arc::clone(&state);
         let handle_clone = Arc::clone(&client_handle);
 
+        let args: Vec<String> = env::args().collect();
+        let default_addr = "127.0.0.1:3001".to_string();
+
+        let server_addr = if args.len() > 1 {
+            args[1].clone()
+        } else {
+            println!("Nessun IP specificato, uso default.");
+            default_addr.clone()
+        };
+
+        println!("Tentativo di connessione a: {}", server_addr.clone());
+
         runtime.spawn(async move {
-            match connect("ws://127.0.0.1:9001", state_clone).await {
+            match connect(&server_addr, state_clone).await {
                 Ok(handle) => {
-                    //println!("Connesso! ID:{}", handle.id);
+                    println!("Connesso con successso!");
                     *handle_clone.lock().unwrap() = Some(handle)
                 }
                 Err(e) => eprintln!("ERRORE CONNESSIONE {}", e),
@@ -395,7 +409,6 @@ fn render_group_chat(
     let action = render_groupchat_header(ui, &group_id.to_string(), &group_name, members);
 
     if let Some(group_uuid) = action {
-
         let msg = C2S::Leave { group: group_uuid };
 
         if let Err(e) = client.sender.send(msg) {
@@ -556,12 +569,15 @@ fn invia_messaggio(
         _ => return, // Non autenticato, esci
     };
 
-    state.add_message(other_id.clone(), protocol::MessageOut {
-        from: my_username.clone(),
-        to: other_id.clone(),
-        text: state.input_message.clone(),
-        timestamp: chrono::Local::now(),
-    });
+    state.add_message(
+        other_id.clone(),
+        protocol::MessageOut {
+            from: my_username.clone(),
+            to: other_id.clone(),
+            text: state.input_message.clone(),
+            timestamp: chrono::Local::now(),
+        },
+    );
 
     if let Err(e) = client.sender.send(C2S::Dm {
         to: other_id.clone(),

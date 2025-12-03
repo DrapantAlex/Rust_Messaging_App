@@ -9,6 +9,7 @@ use tokio::sync::mpsc;
 use tokio_tungstenite::{connect_async, tungstenite::Message};
 use uuid::Uuid;
 
+
 pub type ClientId = Uuid;
 pub type GroupId = Uuid;
 
@@ -176,7 +177,8 @@ pub async fn connect(
     addr: &str,
     app_state: Arc<std::sync::Mutex<AppState>>,
 ) -> Result<ClientHandle> {
-    let (ws_stream, _resp) = connect_async(addr).await?;
+    let url = format!("ws://{}", addr);
+    let (ws_stream, _resp) = connect_async(url).await?;
     println!("Connesso al server");
 
     let (mut write, mut read) = ws_stream.split();
