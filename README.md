@@ -11,7 +11,7 @@ Questo documento descrive il **Progetto 2.1 – Ruggine: App di Chat Testuale**,
 - **Simone Columbaro – s343584**  
 - **Alex Drapant – s...**  
 - **Lorenzo Brasolin – s349526**  
-- **Elia – s...**  
+- **Elia Francesco Vigè – s339126**  
 
 La documentazione prodotta è articolata in più sezioni, ciascuna finalizzata a descrivere il progetto da punti di vista differenti: dalla progettazione all'utilizzo.  
 
@@ -83,16 +83,18 @@ TODO AGGIUNGERE LINK
 - **Gestione Gruppi:** 
   - Creazione gruppo
   - Abbandonare un gruppo
-- **Monitoring & Logging:** TODO DA COMPLETARE
+- **Monitoraggio CPU:** 
+  - Logging utilizzo CPU e memoria
 
 ## Manuale del progettista
 
 ### 1. Struttura del Progetto
-Il progetto è organizzato come un **Rust Workspace** suddiviso in tre crate principali:
+Il progetto è organizzato come un **Rust Workspace** suddiviso in quattro crate principali:
 
 - **`protocol/`**
 - **`server/`**
 - **`client/`**
+- **`hw-monitoring/`**
 
 ### 2. Architettura del sistema
 TODO: AGGIUNGERE LA STRUTTURA DEL SISTEMA
@@ -123,6 +125,19 @@ Questo file si occupa di definire le strutture dati necessarie per la corretta f
 - struct GroupOut: ...
 - struct ClientToServer: definisce la tipologia di comunicazione dal client al server (Broadcast, Dm, Join, Leave, GroupMsg, CreateGroup, GetChatMessages, GetGroupMessages, Login) 
 - struct ServerToClient: definisce la tipologia di comunicazione dal server al client (Welcome, Dm, GroupCreated, Join, GroupMsg, UserLeft, UpdateLstClient, SendChatMessages, SendGroupMessages, SendUserGroups, LoginSuccess, LoginFailed, Sys, Err)
+
+#### n.n Monitoraggio risorse hardware
+**Struttura:** <br>
+- Crate separato hw-monitoring con dipendenze: sysinfo, chrono, tokio, fs2
+- Struct CpuMonitor che traccia nome processo, path log, e System di sysinfo
+  
+**Funzionamento:** <br>
+  - **Inizializzazione** *(CpuMonitor::new)*: riceve il nome del processo a cui aggiunge il PID, definisce dove scrivere il log e crea l'oggetto che leggerà dati quali CPU e memoria dal sistema operativo, racchiuso in Arc < Mutex > per un async sicuro
+  - **Monitoraggio** *(start_monitoring)*: funzione async che ogni 2 minuti fa refresh dei processi, legge il PID corrente che usa per ottenere la CPU usage e la memoria (fisica in RAM) del processo con quel PID
+  - **Scrittura** *(write_to_log)*: crea la direcotry logs/ se non esiste e apre il file cpu_usage-log in modalità append. Utilizza un lock esclusivo (fs2::FileExt) per evitare race conditions, di modo che più processi possano scrive sullo stesso file
+  
+**Integrazione in server e client:** <br>
+  - Dopo l'avvio del processo principale nel main.rs viene spawnato un task asincrono separato che monitora le risorse in background, questo per ogni nuova istanza di server o client avviata
 
 ### 4. Analisi e valutazione 
 TODO METTERE GLI SCREENSHOT DEI LOG PER LE PRESTAZIONI, MAGARI VEDENDO CHE CON UN UTILIZZO DELLA GUI CLIENT AUMENTA L'USO DELLA CPU, OPPURE QUANDO SI INVIANO RISCHIESTE DA PROCESSARE AL SERVER AUMENTA L'USO PER IL SERVER
