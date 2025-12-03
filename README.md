@@ -104,15 +104,15 @@ TODO: AGGIUNGERE LA STRUTTURA DEL SISTEMA
 
 #### 3.2 Backend (server/) 
 SCRIVERE COSA FANNO I VARI FILE TIPO MAIN.RS E SERVER.RS
-##### I componenti principali sono all'interno della cartella src/
-###### Cartella contenente Database e API per interagire con il Database (db/)
+#### 3.2.1 I componenti principali sono all'interno della cartella src/
+##### Cartella contenente Database e API per interagire con il Database (db/)
 Dentro questa cartella sono presenti le api principali per interagire con il database, divise per logica:
 - `client.rs`: ottenere tutti i record riguardanti tutti i client registrati, autenticare il client, ottenere tutti e solo gli username degli utenti, ottenere l'id partendo dall'username e infine ottenere un record specifico di un utente partendo dall'id. TODO ELIA: NON SO SE AGGIUNGERE TUTTE LE FUNZIONI ANCHE QUELLE NON USATE
 - `groups.rs`: creare un gruppo, aggiungere membri al gruppo, ottenere tutti i gruppi di appartenenza di uno specifico user, ottenere tutti i componenti di uno specifico gruppo, abbandonare il gruppo e infine ricevere il nome del gruppo partendo dall'id.
 - `messages.rs`: ottenere tutti i messaggi scambiati da due client, salvare un messaggio nel DB e per ultimo prendere tutti i messaggi di un gruppo.
 - `mod.rs`: si occupa semplicemente di inizializzare il pool tramite un api che verrà successivamente chiamata nel `main.rs`
 
-##### File `database1.sqlite`
+#### 3.2.2 File `database1.sqlite`
 Questo file contiene il database ed è suddiviso nel seguente modo:
 - La struttura della tabella "clients" include le colonne : `id_client`, `nome_utente`, `password`, `salt`
 
