@@ -5,10 +5,10 @@
 
 ## Introduzione
 
-Queso documento descrive il **Progetto 2.1 – Ruggine: App di Chat Testuale**, sviluppato per il corso di **Programmazione di sistema**. L'obiettivo di questo progetto è realizzare un'applicazione, dal titolo Ruggine, di tipo client/server per gestire una chat di scambio di messaggi testuali. 
+Questo documento descrive il **Progetto 2.1 – Ruggine: App di Chat Testuale**, sviluppato per il corso di **Programmazione di sistema**. L'obiettivo di questo progetto è realizzare un'applicazione, dal titolo Ruggine, di tipo client/server per gestire una chat di scambio di messaggi testuali. 
 
 ### Partecipanti al gruppo
-- **Simone Columbaro – s...**  
+- **Simone Columbaro – s343584**  
 - **Alex Drapant – s...**  
 - **Lorenzo Brasolin – s349526**  
 - **Elia – s...**  
@@ -23,7 +23,7 @@ La documentazione prodotta è articolata in più sezioni, ciascuna finalizzata a
 # Manuale Utente
 
 ### 1 Introduzione
-La chat prevede la possibilità di creare gruppi di utenti per la condivisione di messaggi. 
+L'applicazione prevede la possibilità di creare gruppi di utenti per la condivisione di messaggi. 
 L'ammissione alla chat è effettuata al primo avvio del programma, inviando al server una richiesta di login, inserendo username e password, mentre l'ingresso in un gruppo avviene solo su invito.
 Il programma prevede la possibilità di girare su almeno due diverse piattaforme (Windows, MacOS).
 Nella parte finale di questo documento, saranno presenti le prestazioni del sistema in termini di consumo di tempo di CPU e di dimensione dell'applicativo. Vengono anche generati i file log, riportando i dettagli sull'utilizzo della CPU ogni 2 minuti.
@@ -49,19 +49,41 @@ Il sistema, quindi deve prevedere:
 - Visual Studio Build Tools (C++ workload) su Windows mentre Xcode Command Line Tools su MacOS.
 
 ### 2 Installazione
+In questa sezione vedremo come installare e far partire correttamente l'applicazione 
 
 #### 2.1 Download e setup
+- Scaricare l'applicazione dal Repository ufficiale: 
+TODO AGGIUNGERE LINK
+- Aprire il progetto in Visual Studio Code o in qualunque altra idee.
+- Il progetto è suddiviso in due cartelle principali:
+  - `client/` → cartella contenente Client  
+  - `server/` → cartella contenente la logica di gestione delle risorse  
 
 #### 2.2 Avvio e accesso
+1. Avviare il server aprendo il terminale e usare i seguenti comandi in bash:
+  - cd server
+  - cargo run (questo comando installerà autonomamente tutte le librerie necessarie per il corretto funzionamento dell'applicazione)
+2. Avviare il client aprendo un nuovo terminale, diverso da quello in cui si è avviato il client, e usare i seguenti comandi in bash:
+  - cd client
+  - cargo run (questo comando installerà autonomamente tutte le librerie necessarie per il corretto funzionamento dell'applicazione)
+3. Inserire una delle seguenti credenziali:
+  - username: `simone`, password: `password`
+  - username: `alex`, password: `password`
+  - username: `lorenzo`, password: `password`
+  - username: `elia`, password: `password`
 
-### Funzionalità
 
-- **Autenticazione:** Login, gestione credenziali db
-- **Messaggistica:** Scambio dei messaggi tra chat private e gruppi, protocol.rs
-- **Gestione Gruppi:** Gruppi privati solo su invito
-- **Monitoring & Logging:** Contenuto del file di log
+### Funzionalità 
 
-### Flusso di utilizzo tipico
+- **Autenticazione:** 
+  - Login tramite credenziali
+- **Messaggistica:** 
+  - Scambio messaggi con altri client
+  - Scambio messaggi all'interno di un gruppo
+- **Gestione Gruppi:** 
+  - Creazione gruppo
+  - Abbandonare un gruppo
+- **Monitoring & Logging:** TODO DA COMPLETARE
 
 ## Manuale del progettista
 
@@ -81,7 +103,18 @@ Il progetto è organizzato come un **Rust Workspace** suddiviso in tre crate pri
 ##### Gestione messaggi, gruppi
 
 #### Backend (server/) 
-come gestisce tutto, spawn del thread, gestione database...
+come gestisce tutto, spawn del thread, gestione database
+##### I componenti principali sono all'interno della cartella src/
+###### Cartella contenente Database e API per interagire con il Database (db/)
+Dentro questa cartella sono presenti le api principali per interagire con il database, divise per logica:
+- `client.rs`: ottenere tutti i record riguardanti tutti i client registrati, autenticare il client, ottenere tutti e solo gli username degli utenti, ottenere l'id partendo dall'username e infine ottenere un record specifico di un utente partendo dall'id. TODO ELIA: NON SO SE AGGIUNGERE TUTTE LE FUNZIONI ANCHE QUELLE NON USATE
+- `groups.rs`: creare un gruppo, aggiungere membri al gruppo, ottenere tutti i gruppi di appartenenza di uno specifico user, ottenere tutti i componenti di uno specifico gruppo, abbandonare il gruppo e infine ricevere il nome del gruppo partendo dall'id.
+- `messages.rs`: ottenere tutti i messaggi scambiati da due client, salvare un messaggio nel DB e per ultimo prendere tutti i messaggi di un gruppo.
+- `mod.rs`: si occupa semplicemente di inizializzare il pool tramite un api che verrà successivamente chiamata nel `main.rs`
+
+##### File `database1.sqlite`
+Questo file contiene il database ed è suddiviso nel seguente modo:
+- La struttura della tabella "clients" include le colonne : `id_client`, `nome_utente`, `password`, `salt`
 
 #### Gestione comunicazioni server-client (protocol/)
 descrizione anche del flusso dei dati
