@@ -1,5 +1,5 @@
 use chrono::{DateTime, Utc};
-use client2::*; // importa da lib.rs
+use client::*; // importa da lib.rs
 use eframe::egui::{self, Id, Margin, TopBottomPanel};
 use egui::{Align, Button, Checkbox, Color32, Frame, RichText, TextEdit, Vec2, Window};
 use protocol::{ClientToServer as C2S, ServerToClient as S2C};
@@ -904,6 +904,12 @@ fn render_login_screen(ui: &mut egui::Ui, state: &mut AppState, client: Option<&
 fn main() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let handle = rt.handle().clone();
+
+    // start cpu monitoring on a separate task
+    let monitor = hw_monitoring::CpuMonitor::new("client");
+    handle.spawn(async move {
+        monitor.start_monitoring().await;
+    });
 
     let native_options = eframe::NativeOptions::default();
 
