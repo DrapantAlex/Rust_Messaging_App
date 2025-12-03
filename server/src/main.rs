@@ -17,9 +17,46 @@ use db::DbPool; // Importa il tipo del Pool
 
 type Rx = mpsc::UnboundedReceiver<String>;
 
+
+////////////////////////////////////////////////////
+/// PARTE PER OTTENERE L'INDIRIZZO IP DEL SERVER ///
+////////////////////////////////////////////////////
+
+use std::net::UdpSocket;
+
+fn get_local_ip() -> Option<String> {
+    // Tenta di connettersi a un IP pubblico (Google DNS).
+    // Non invia dati reali, serve solo per vedere quale interfaccia usa l'OS.
+    match UdpSocket::bind("0.0.0.0:0") {
+        Ok(socket) => {
+            match socket.connect("8.8.8.8:80") {
+                Ok(_) => {
+                    match socket.local_addr() {
+                        Ok(addr) => Some(addr.ip().to_string()),
+                        Err(_) => None,
+                    }
+                }
+                Err(_) => None,
+            }
+        }
+        Err(_) => None,
+    }
+}
+
 #[tokio::main]
 async fn main() {
-    let addr = "127.0.0.1:9001";
+
+    if let Some(ip) = get_local_ip() {
+        println!("------------------------------------------------");
+        println!("Il Server è attivo!");
+        println!("Per connetterti dall'altro PC usa questo comando:");
+        println!("cargo run -- {}:2000", ip); // Supponendo porta 2000
+        println!("------------------------------------------------");
+    } else {
+        println!("Impossibile rilevare l'IP locale automaticamente.");
+    }
+
+    let addr = "0.0.0.0:2000";
     let listener = TcpListener::bind(&addr).await.unwrap();
     println!("Server WebSocket in ascolto su {}", addr);
 
