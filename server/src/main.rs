@@ -1,15 +1,14 @@
 use futures_util::{SinkExt, StreamExt};
 use protocol::{ClientToServer as C2S, ServerToClient as S2C};
-use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use tokio::net::TcpListener;
 use tokio::sync::Mutex;
-use tokio::sync::mpsc::{self, UnboundedSender};
+use tokio::sync::mpsc;
 use tokio_tungstenite::{accept_async, tungstenite::Message};
 use uuid::Uuid; // libreria per generare id
 
 mod server;
-use server::{ConnectionId, ServerState, Tx};
+use server::{ServerState, Tx};
 
 mod db;
 use db::DbPool; // Importa il tipo del Pool
@@ -40,7 +39,15 @@ fn get_local_ip() -> Option<String> {
 
 #[tokio::main]
 async fn main() {
-    /// OTTENERE INDIRIZZO IP DEL SERVER ///
+    // OTTENERE INDIRIZZO IP DEL SERVER //
+    println!(
+        r#"    ____                    _          
+   / __ \__  ______ _____ _(_)___  ___ 
+  / /_/ / / / / __ `/ __ `/ / __ \/ _ \
+ / _, _/ /_/ / /_/ / /_/ / / / / /  __/
+/_/ |_|\__,_/\__, /\__, /_/_/ /_/\___/ 
+            /____//____/               "#
+    );
     if let Some(ip) = get_local_ip() {
         println!("------------------------------------------------");
         println!("Il Server è attivo!");
@@ -99,7 +106,7 @@ async fn main() {
             };
             //Generazione casuale dell'id associato al client
             let id = Uuid::new_v4();
-            println!("Nuova connessione stabilita {}-{} ", id,addr);
+            println!("Nuova connessione stabilita {}-{} ", id, addr);
 
             let (mut ws_write, mut ws_read) = ws_stream.split();
 

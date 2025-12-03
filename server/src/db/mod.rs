@@ -6,7 +6,7 @@ pub mod groups;   // Rende disponibili le funzioni di groups.rs
 
 // ... (la logica initialize_db_pool e migrate va qui)
 
-use sqlx::{SqlitePool, Executor};
+use sqlx::SqlitePool;
 use std::path::Path;
 
 pub type DbPool = SqlitePool;

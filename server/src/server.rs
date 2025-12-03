@@ -47,19 +47,19 @@ impl ServerState {
         }
     }
 
-    pub fn clients_ref(&self) -> &HashMap<ConnectionId, Tx> {
+    pub fn _clients_ref(&self) -> &HashMap<ConnectionId, Tx> {
         &self.clients_connection_to_channel
     }
 
-    pub fn groups_ref(&mut self) -> &HashMap<GroupId, HashSet<String>> {
+    pub fn _groups_ref(&mut self) -> &HashMap<GroupId, HashSet<String>> {
         &self.groups
     }
 
-    pub fn groups_ref_mut(&mut self) -> &mut HashMap<GroupId, HashSet<String>> {
+    pub fn _groups_ref_mut(&mut self) -> &mut HashMap<GroupId, HashSet<String>> {
         &mut self.groups
     }
 
-    pub fn members_ref(&self, g: &GroupId) -> Option<&HashSet<String>> {
+    pub fn _members_ref(&self, g: &GroupId) -> Option<&HashSet<String>> {
         self.groups.get(g)
     }
 
@@ -237,7 +237,7 @@ impl ServerState {
             }
         };
 
-        let creator_user: UserId = session.user_id;
+        let _creator_user: UserId = session.user_id;
         let creator_username = session.username.clone();
 
         // 2. Unisco gli username (membri + creatore) in un vettore per la query
@@ -274,7 +274,7 @@ impl ServerState {
             };
 
         // Se per assurdo non trovo l'ID del creatore (o l'utente non esisteva nel db)
-        let creator_uuid = if let Some(uid) = creator_user_id {
+        let _creator_uuid = if let Some(uid) = creator_user_id {
             uid
         } else {
             // Fallback: usiamo quello in sessione se il DB fallisce la singola lookup,
@@ -515,9 +515,7 @@ impl ServerState {
         }
     }
 
-    pub fn get_client_list(&self) -> HashSet<ConnectionId> {
-        self.clients_connection_to_channel.keys().cloned().collect()
-    }
+    
 
     pub async fn broadcast_client_list(&self) {
 
@@ -559,7 +557,7 @@ impl ServerState {
             }
         };
         let from_user: UserId = session.user_id;
-        let from_username = session.username.clone();
+        let _from_username = session.username.clone();
 
         // 2. OTTIENI L'UUID DELL'UTENTE "to"
         let to_client = match clients::get_client_by_username(&self.db, &to).await {
@@ -779,7 +777,7 @@ impl ServerState {
         let username = session.username.clone();
 
         // 2) Verifica che l'utente sia membro del gruppo usando lo stato in memoria
-        let members = match self.groups.get(&group) {
+        let _members = match self.groups.get(&group) {
             Some(m) if m.contains(&username) => m,
             _ => {
                 let _ = self.send_error_to(
@@ -789,7 +787,6 @@ impl ServerState {
                 return;
             }
         };
-
         // (members al momento non lo usiamo, ma rende chiaro il controllo)
 
         // 3) Recupera dal DB i messaggi del gruppo
@@ -903,7 +900,7 @@ pub async fn process_command(state: Arc<Mutex<ServerState>>, id: ConnectionId, c
                             st.handle_create_group(id_creator, name, members).await
                         }
                         C2S::GetChatMessages { to } => {
-                            println!("L'utente ha richiesto i messaggi di chat: [{}]", to);
+                            //println!("L'utente ha richiesto i messaggi di chat: [{}]", to);
                             st.handle_get_chat_messages(id, to).await;
                             println!("processo finito");
                             ServerAction::DoNothing

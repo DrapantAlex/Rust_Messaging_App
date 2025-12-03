@@ -1,8 +1,8 @@
-use chrono::{DateTime, Utc};
+use chrono;
 use client2::*; // importa da lib.rs
 use eframe::egui::{self, Id, Margin, TopBottomPanel};
-use egui::{Align, Button, Checkbox, Color32, Frame, RichText, TextEdit, Vec2, Window};
-use protocol::{ClientToServer as C2S, ServerToClient as S2C};
+use egui::{Align, Button, Color32, Frame, RichText, TextEdit, Vec2, Window};
+use protocol::ClientToServer as C2S;
 use std::{
     collections::{HashMap, HashSet},
     sync::{Arc, Mutex},
@@ -14,11 +14,12 @@ use std::env; // to obtain the address from cli
 struct Ruggine {
     state: Arc<Mutex<AppState>>,
     client_handle: Arc<Mutex<Option<ClientHandle>>>,
+    #[allow(dead_code)]
     runtime: tokio::runtime::Handle,
 }
 
 impl Ruggine {
-    fn new(cc: &eframe::CreationContext<'_>, runtime: tokio::runtime::Handle) -> Self {
+    fn new(_: &eframe::CreationContext<'_>, runtime: tokio::runtime::Handle) -> Self {
         let state = Arc::new(Mutex::new(AppState::default()));
         let client_handle = Arc::new(Mutex::new(None));
 
@@ -188,7 +189,7 @@ fn render_side_panel(
                 if ui.add(button).clicked() {
                     if let Some(client) = client {
                         // Controllo se i messaggi per questo gruppo sono già nella cache
-                        let group_messages_exist = state.groupMessages.contains_key(group_id);
+                        let group_messages_exist = state.group_messages.contains_key(group_id);
 
                         if !group_messages_exist {
                             // Non ci sono messaggi in cache -> richiedo al server
@@ -208,7 +209,7 @@ fn render_side_panel(
 
     // Riquadro fisso in basso (esempio con un bottone o qualsiasi widget)
     ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-        if let Some(client) = client {
+        if let Some(_) = client {
             egui::Frame::none()
                 .stroke(egui::Stroke::new(2.0, egui::Color32::from_rgb(5, 94, 237))) // bordo
                 .rounding(egui::Rounding::same(6.0)) // angoli arrotondati
@@ -438,7 +439,7 @@ fn render_group_chat(
 
             // PRIMA: Calcola i colori (questo può richiedere un borrow mutabile)
             let user_colors: HashMap<String, Color32> =
-                if let Some(group_messages) = state.groupMessages.get(group_id) {
+                if let Some(group_messages) = state.group_messages.get(group_id) {
                     group_messages
                         .iter()
                         .map(|msg| msg.from.clone())
@@ -455,7 +456,7 @@ fn render_group_chat(
                 };
 
             // DOPO: Ottieni i messaggi e visualizzali
-            if let Some(group_messages) = state.groupMessages.get(group_id) {
+            if let Some(group_messages) = state.group_messages.get(group_id) {
                 let mut prev_msg_sender = String::new();
 
                 for msg in group_messages {
@@ -531,7 +532,7 @@ fn render_group_chat(
                 // Invia messaggio al gruppo
 
                 // COMMENTATA PERCHè IL MESSAGGIO VIENE AGGIUNTO QUANDO VIENE RICEVUTO, DATO CHE IL SERVER INOLTRA A TUTTI
-                state.add_groupMessage(
+                state.add_group_message(
                     *group_id,
                     protocol::MessageOut {
                         from: my_username.clone(),
@@ -810,7 +811,7 @@ fn render_login_screen(ui: &mut egui::Ui, state: &mut AppState, client: Option<&
 
             ui.label("Username:");
             ui.add_space(10.0);
-            let username_response = ui.add_sized(
+            let _username_response = ui.add_sized(
                 egui::vec2(200.0, 20.0),
                 egui::TextEdit::singleline(&mut state.username_input),
             );
@@ -919,6 +920,15 @@ fn main() {
     let handle = rt.handle().clone();
 
     let native_options = eframe::NativeOptions::default();
+    println!(
+        r#"    ____                    _          
+   / __ \__  ______ _____ _(_)___  ___ 
+  / /_/ / / / / __ `/ __ `/ / __ \/ _ \
+ / _, _/ /_/ / /_/ / /_/ / / / / /  __/
+/_/ |_|\__,_/\__, /\__, /_/_/ /_/\___/ 
+            /____//____/               "#
+    );
+    println!();
 
     let _ = eframe::run_native(
         "Ruggine",

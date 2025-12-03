@@ -139,7 +139,7 @@ pub async fn leave_group(
 }
 
 // tutti i gruppi registrati del db (solo il numero LEN) -> nel caso tenessimo 
-pub async fn total_number_groups(
+pub async fn _total_number_groups(
     pool: &DbPool,
 )->Result<i32,sqlx::Error>{
     let tot_number_groups:i32 = sqlx::query_scalar(
