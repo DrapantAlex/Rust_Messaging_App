@@ -22,20 +22,20 @@ La documentazione prodotta è articolata in più sezioni, ciascuna finalizzata a
 
 # Manuale Utente
 
-### 1 Introduzione
+### 1. Introduzione
 L'applicazione prevede la possibilità di creare gruppi di utenti per la condivisione di messaggi. 
 L'ammissione alla chat è effettuata al primo avvio del programma, inviando al server una richiesta di login, inserendo username e password, mentre l'ingresso in un gruppo avviene solo su invito.
 Il programma prevede la possibilità di girare su almeno due diverse piattaforme (Windows, MacOS).
 Nella parte finale di questo documento, saranno presenti le prestazioni del sistema in termini di consumo di tempo di CPU e di dimensione dell'applicativo. Vengono anche generati i file log, riportando i dettagli sull'utilizzo della CPU ogni 2 minuti.
-#### Requisiti principali
-Il sistema, quindi deve prevedere:
+#### 1.1 Requisiti principali
+Il sistema, quindi, deve prevedere:
 - Creare conversazioni individuali o di gruppo.
 - Inviare e ricevere messaggi in tempo reale.
 - Poter leggere conversazioni passate. Questo è possibile grazie al login.
 - Il programma deve poter girare su almeno due diverse piattaforme, noi avviamo optato per : Windows e MacOS.
 - La creazione di log con i dettagli dell'utilizzo della CPU e una dimensione non troppo elevata del file applicativo.
 
-#### Requisiti tecnici 
+#### 1.2 Requisiti tecnici 
 
 **Sistema operativo** 
 - Windows 10 o successivo.
@@ -48,7 +48,7 @@ Il sistema, quindi deve prevedere:
 - Rust : ≥ 1.80+.
 - Visual Studio Build Tools (C++ workload) su Windows mentre Xcode Command Line Tools su MacOS.
 
-### 2 Installazione
+### 2. Installazione
 In questa sezione vedremo come installare e far partire correttamente l'applicazione 
 
 #### 2.1 Download e setup
@@ -73,7 +73,7 @@ TODO AGGIUNGERE LINK
   - username: `elia`, password: `password`
 
 
-### Funzionalità 
+### 3. Funzionalità 
 
 - **Autenticazione:** 
   - Login tramite credenziali
@@ -87,23 +87,23 @@ TODO AGGIUNGERE LINK
 
 ## Manuale del progettista
 
-### Struttura del Progetto
+### 1. Struttura del Progetto
 Il progetto è organizzato come un **Rust Workspace** suddiviso in tre crate principali:
 
 - **`protocol/`**
 - **`server/`**
 - **`client/`**
 
-### Architettura del sistema
+### 2. Architettura del sistema
+TODO: AGGIUNGERE LA STRUTTURA DEL SISTEMA
 
+### 3. Struttura dei componenti
 
-### Struttura dei componenti
-
-#### Frontend (client/)
+#### 3.1 Frontend (client/) TODO SIMO AGGIUNGI QUELLO CHE MANCA
 ##### Gestione messaggi, gruppi
 
-#### Backend (server/) 
-come gestisce tutto, spawn del thread, gestione database
+#### 3.2 Backend (server/) 
+SCRIVERE COSA FANNO I VARI FILE TIPO MAIN.RS E SERVER.RS
 ##### I componenti principali sono all'interno della cartella src/
 ###### Cartella contenente Database e API per interagire con il Database (db/)
 Dentro questa cartella sono presenti le api principali per interagire con il database, divise per logica:
@@ -116,14 +116,20 @@ Dentro questa cartella sono presenti le api principali per interagire con il dat
 Questo file contiene il database ed è suddiviso nel seguente modo:
 - La struttura della tabella "clients" include le colonne : `id_client`, `nome_utente`, `password`, `salt`
 
-#### Gestione comunicazioni server-client (protocol/)
-descrizione anche del flusso dei dati
+#### 3.3 Gestione comunicazioni server-client (protocol/)
+Questo file si occupa di definire le strutture dati necessarie per la corretta formattazione dei messaggi scambiati tra client-server e tra database-server:
+- struct Message: serve per ottenere i messaggi dal database 
+- struct MessageOut: TODOALEX PER CONFERMA
+- struct GroupOut: ...
+- struct ClientToServer: definisce la tipologia di comunicazione dal client al server (Broadcast, Dm, Join, Leave, GroupMsg, CreateGroup, GetChatMessages, GetGroupMessages, Login) 
+- struct ServerToClient: definisce la tipologia di comunicazione dal server al client (Welcome, Dm, GroupCreated, Join, GroupMsg, UserLeft, UpdateLstClient, SendChatMessages, SendGroupMessages, SendUserGroups, LoginSuccess, LoginFailed, Sys, Err)
 
-### Analisi e valutazione 
+### 4. Analisi e valutazione 
+TODO METTERE GLI SCREENSHOT DEI LOG PER LE PRESTAZIONI, MAGARI VEDENDO CHE CON UN UTILIZZO DELLA GUI CLIENT AUMENTA L'USO DELLA CPU, OPPURE QUANDO SI INVIANO RISCHIESTE DA PROCESSARE AL SERVER AUMENTA L'USO PER IL SERVER
 
-### Interfaccia grafica
-Screenshots
+### 5. Interfaccia grafica
+SCREENSHOT
 
-### Eseguibile
+### 6. Eseguibile
 - Dimensione dell'eseguibile
 - Piattaforme su cui può essere eseguito 
