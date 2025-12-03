@@ -43,9 +43,13 @@ fn get_local_ip() -> Option<String> {
     }
 }
 
+
+//////////////////////////////////////////////////////
+
 #[tokio::main]
 async fn main() {
 
+    /// OTTENERE INDIRIZZO IP DEL SERVER ///
     if let Some(ip) = get_local_ip() {
         println!("------------------------------------------------");
         println!("Il Server è attivo!");
@@ -55,6 +59,7 @@ async fn main() {
     } else {
         println!("Impossibile rilevare l'IP locale automaticamente.");
     }
+    ////////////////////////////////////////
 
     let addr = "0.0.0.0:2000";
     let listener = TcpListener::bind(&addr).await.unwrap();
