@@ -1,11 +1,52 @@
-#G46
-roadmap 
-1) avvio server (tokio-tungstenite)
-   1.1) scrivere server 
-   1.2) scrivere client
-2) strutture dati da usare (lato server) (mappa utenti, mappa gruppi, mappe messaggi-> sled/sqlite)
-3) gestione messaggi (invio da client, inoltro dal server) (serde: serialize come json)
-4) log (controllo utilizzo cpu)
-5) interfaccia grafica 
-6) sicurezza (crittografia messaggi, il server non deve poter leggere il contenuto dei messaggi)
-7) report finale
+# Ruggine - App di Chat Testuale in Rust
+
+**Ruggine** Descrizione
+
+
+## Introduzione
+
+## Indice
+- [Manuale Utente](#manuale-utente)
+- [Manuale Progettista](#manuale-progettista)
+
+# Manuale Utente
+
+### 1 Introduzione
+
+### 2 Installazione
+
+#### 2.1 Download e setup
+
+#### 2.2 Avvio e accesso
+
+### Funzionalità
+
+- **Autenticazione:** Login, gestione credenziali db
+- **Messaggistica:** Scambio dei messaggi tra chat private e gruppi, protocol.rs
+- **Gestione Gruppi:** Gruppi privati solo su invito
+- **Monitoring & Logging:** Contenuto del file di log
+
+### Flusso di utilizzo tipico
+
+## Manuale del progettista
+
+### Struttura del Progetto
+Il progetto è organizzato come un **Rust Workspace** suddiviso in tre crate principali:
+
+- **`protocol/`**
+- **`server/`**
+- **`client/`**
+
+### Architettura del sistema
+
+
+### Struttura del Database
+
+
+
+### Interfaccia grafica
+Screenshots
+
+### Eseguibile
+- Dimensione dell'eseguibile
+- Piattaforme su cui può essere eseguito 

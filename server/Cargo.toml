@@ -15,8 +15,6 @@ tungstenite = { workspace = true }
 sqlx = { version = "0.7", features = ["runtime-tokio", "sqlite", "uuid"] }
 chrono = { version = "0.4", features = ["serde"] }
 
-tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 sha2 = "0.10"     # password hashing
 hex = "0.4"       # encoding

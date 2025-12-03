@@ -47,7 +47,7 @@ pub async fn get_mess_from_ids(
     id_client_from: Uuid, // Deve essere i32 per INTEGER
     id_client_to: Uuid    // Deve essere i32 per INTEGER
 ) -> Result<Vec<protocol::Message>, sqlx::Error> {
-        println!("le variabili in ordine  [{}], [{}]",id_client_from,id_client_to);
+        //println!("le variabili in ordine  [{}], [{}]",id_client_from,id_client_to);
 
         let messages = sqlx::query(
             "

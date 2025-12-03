@@ -86,8 +86,8 @@ impl ServerState {
         username: String,
         password: String,
     ) {
-        println!("{} - {}", username, password);
-
+//         println!("{} - {}", username, password);
+ 
         //Recupero il sender (Tx) associato a quella connessione
         let tx = match self
             .clients_connection_to_channel
@@ -101,16 +101,13 @@ impl ServerState {
             }
         };
 
-        println!("tx: {:?}", tx);
 
         // Chiamo il DB per autenticare l'utente
         let auth_result = clients::authenticate_client(&self.db, username, password).await;
 
-        println!("Uscito da authenticate client {:?}", auth_result);
 
         match auth_result {
             Ok(user) => {
-                println!("OK! Autenticazione riuscita");
                 //Login OK: aggiorno la sessione in memoria
                 self.sessions.insert(
                     connection_id,
@@ -129,7 +126,6 @@ impl ServerState {
                 if let Ok(payload) = serde_json::to_string(&msg) {
                     let _ = tx.send(payload);
                 }
-                println!("Chiamata a handle_get_user_groups");
                 self.handle_get_user_groups(connection_id).await;
             }
             Err(e) => {
@@ -307,11 +303,11 @@ impl ServerState {
         self.groups
             .insert(new_group_id, valid_member_usernames.clone());
 
-        println!(
+        /* println!(
             "Gruppo '{}' creato con {} membri.",
             name,
             valid_member_ids.len()
-        );
+        ); */
 
         // 7. Notifiche Real-Time (Solo agli utenti ONLINE)
         let mut actions = Vec::new();
@@ -524,7 +520,7 @@ impl ServerState {
     }
 
     pub async fn broadcast_client_list(&self) {
-        println!("Entrato in broadcast client list");
+
         let client_list = match clients::get_all_clients(&self.db).await {
             Ok(list) => list,
             Err(e) => {
@@ -555,7 +551,7 @@ impl ServerState {
     }
 
     pub async fn handle_get_chat_messages(&self, from_conn: ConnectionId, to: String) {
-        println!("entrato in handle get messages");
+
         let session = match self.get_session(from_conn) {
             Some(s) => s,
             None => {
@@ -564,7 +560,7 @@ impl ServerState {
         };
         let from_user: UserId = session.user_id;
         let from_username = session.username.clone();
-        println!("2. OTTIENI L'UUID DELL'UTENTE to");
+
         // 2. OTTIENI L'UUID DELL'UTENTE "to"
         let to_client = match clients::get_client_by_username(&self.db, &to).await {
             Ok(Some(client)) => client,
@@ -579,7 +575,7 @@ impl ServerState {
 
         let to_user_id = to_client.id_client;
 
-        println!("3. OTTIENI I MESSAGGI TRA from_user ↔ to_user");
+
         // 3. OTTIENI I MESSAGGI TRA from_user ↔ to_user
         let messages = match messages::get_mess_from_ids(&self.db, from_user, to_user_id).await {
             Ok(m) => m,
@@ -603,7 +599,7 @@ impl ServerState {
                 return;
             }
         };
-        println!("Carica messages");
+
         let out_messages: Vec<protocol::MessageOut> = messages
             .into_iter()
             .map(|msg| {
@@ -626,7 +622,7 @@ impl ServerState {
             })
             .collect();
 
-        println!("Messages: {:?}", out_messages.clone());
+
         let tx = match self.clients_connection_to_channel.get(&from_conn).cloned() {
             Some(tx) => tx,
             None => {
@@ -638,7 +634,7 @@ impl ServerState {
             to: to_client.nome_utente,
             messages: out_messages,
         };
-        println!("Pronto a mandare i messaggi!");
+
         if let Ok(payload) = serde_json::to_string(&msg) {
             let _ = tx.send(payload);
         }
@@ -648,7 +644,7 @@ impl ServerState {
     /// e li manda al client, aggiornando anche self.groups.
     pub async fn handle_get_user_groups(&mut self, from_conn: ConnectionId) {
         // 1) Verifica sessione
-        println!("1. verifica sessione");
+
         let session = match self.get_session(from_conn) {
             Some(s) => s,
             None => {
@@ -658,7 +654,7 @@ impl ServerState {
         };
 
         let user_id = session.user_id;
-        println!("2. Dal Db tutti i gruppi ");
+
 
         // 2) Dal DB: tutti i group_id a cui appartiene l'utente
         let group_ids = match groups::get_all_group_by_id(&self.db, user_id).await {
@@ -673,13 +669,13 @@ impl ServerState {
             }
         };
 
-        println!("3");
+
 
         // 3) Per ogni gruppo, recupero i membri e costruisco la struttura da mandare al client
         let mut groups_out: Vec<protocol::GroupOut> = Vec::new();
 
         for group_id in group_ids {
-            println!("3.a");
+
 
             // 3.a) Tutti i client (UUID) che appartengono al gruppo
             let member_ids = match groups::get_all_client_by_idgroup(&self.db, group_id).await {
@@ -699,7 +695,7 @@ impl ServerState {
                 // si può decidere se tenerlo lo stesso o ignorarlo
                 continue;
             }
-            println!("3.b");
+
 
             // 3.b) Risolvo gli UUID in username
             let usernames_map = match clients::get_usernames_for_ids(&self.db, &member_ids).await {
@@ -724,10 +720,10 @@ impl ServerState {
                 })
                 .collect();
 
-            println!("3.c");
+
             // 3.c) Aggiorno lo stato in memoria (server usa username come chiave dei membri)
             self.groups.insert(group_id, members_usernames.clone());
-            println!("3.d");
+
 
             // 3.d) Recupero il nome del gruppo dal DB (se hai una funzione per farlo)
             // Sostituisci con la tua funzione reale.
@@ -742,7 +738,7 @@ impl ServerState {
                     format!("group-{}", group_id)
                 }
             };
-            println!("3.e");
+
 
             // 3.e) Preparo l'oggetto da mandare al client
             groups_out.push(protocol::GroupOut {
@@ -751,7 +747,7 @@ impl ServerState {
                 members: members_usernames,
             });
         }
-        println!("4");
+
 
         // 4) Invia la risposta al client
         let tx = match self.clients_connection_to_channel.get(&from_conn).cloned() {

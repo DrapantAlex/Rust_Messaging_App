@@ -11,7 +11,6 @@ use uuid::Uuid; // libreria per generare id
 mod server;
 use server::{ConnectionId, ServerState, Tx};
 
-
 mod db;
 use db::DbPool; // Importa il tipo del Pool
 
@@ -65,10 +64,6 @@ async fn main() {
     let listener = TcpListener::bind(&addr).await.unwrap();
     println!("Server WebSocket in ascolto su {}", addr);
 
-    tracing_subscriber::fmt()
-        .with_max_level(tracing::Level::DEBUG)
-        .init();
-
     // inizializzo il db
     let db_url = "./src/database1.sqlite";
     let db_pool: DbPool = match db::initialize_db_pool(db_url).await {
@@ -88,8 +83,6 @@ async fn main() {
 
     // clients hashMap: <Id,Sender>
     let state: Arc<Mutex<ServerState>> = Arc::new(Mutex::new(ServerState::new(db_pool)));
-
-    
 
     /*listener.accept() -> il server si mette in ascolto passivamente sulla porta addr e attende una richiesta. Se la richiesta è accettata,
     gli viene restituito un TcpStream*/
@@ -116,7 +109,6 @@ async fn main() {
                 let mut st = state_accept.lock().await;
                 st.add_client(id, tx.clone());
             }
-            
 
             // Invia Welcome { id } in JSON
             let welcome = S2C::Welcome { id };
@@ -129,7 +121,7 @@ async fn main() {
             let state_broadcast = Arc::clone(&state_accept);
             tokio::spawn(async move {
                 let st = state_broadcast.lock().await;
-                println!("Sto per inviare la lista di client");
+                //println!("Sto per inviare la lista di client");
                 st.broadcast_client_list().await;
             });
 

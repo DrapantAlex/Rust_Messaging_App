@@ -106,7 +106,7 @@ impl AppState {
                 .or_insert_with(Vec::new)
                 .push(msg);
         }
-        println!("MESSAGGI DEL CLIENT:{:?}", self.messages);
+
     }
 
     pub fn add_groupMessage(&mut self, group_id: Uuid, msg: protocol::MessageOut) {
@@ -203,7 +203,7 @@ pub async fn connect(
         match read.next().await {
             Some(Ok(Message::Text(txt))) => {
                 if let Ok(S2C::Welcome { id }) = serde_json::from_str(&txt) {
-                    println!("Connesso come {id}");
+                    //println!("Connesso come {id}");
                     break id;
                 } else {
                     println!("<- {txt}");
@@ -227,7 +227,7 @@ pub async fn connect(
                             text,
                             timestamp,
                         }) => {
-                            println!("[DM da {from}]: {text}");
+                           // println!("[DM da {from}]: {text}");
                             let mut app_unlocked = app_state.lock().unwrap();
                             // Estrai l'username dall'auth_state
                             let receiver_username = match &app_unlocked.auth_state {
@@ -255,7 +255,7 @@ pub async fn connect(
                             text,
                             timestamp,
                         }) => {
-                            println!("[GRUPPO {group}] {from}: {text}");
+                            //("[GRUPPO {group}] {from}: {text}");
                             let mut app = app_state.lock().unwrap();
                             app.groupMessages
                                 .entry(group)
@@ -269,7 +269,7 @@ pub async fn connect(
                                 });
                         }
                         Ok(S2C::UserLeft { group, user }) => {
-                            println!("{} ha lasciato il gruppo! {:?}", user, group);
+                            //println!("{} ha lasciato il gruppo! {:?}", user, group);
 
                             let mut app = app_state.lock().unwrap();
 
@@ -292,13 +292,13 @@ pub async fn connect(
                         Ok(S2C::Err { text }) => eprintln!("[ERR] {text}"),
                         Ok(S2C::Welcome { .. }) => { /* già gestito */ }
                         Ok(S2C::UpdateLstClient { list }) => {
-                            println!("Ecco la lista:{:?}", list);
+                            //println!("Ecco la lista:{:?}", list);
                             let mut clients = client_list_for_read.lock().unwrap();
                             *clients = list;
-                            println!("Lista aggiornata: {:?}", clients);
+                            //println!("Lista aggiornata: {:?}", clients);
                         }
                         Ok(S2C::GroupCreated { id, name, members }) => {
-                            println!("GRUPPO CREATO: {}", name);
+                           //println!("GRUPPO CREATO: {}", name);
                             let mut app = app_state.lock().unwrap();
                             //aggiungo gruppo alla lista di gruppi
                             app.groups
@@ -307,7 +307,7 @@ pub async fn connect(
                             app.selected_chat = Some(ChatTarget::Group(id));
                         }
                         Ok(S2C::Join { id, name, members }) => {
-                            println!("JOIN: nuovo gruppo {}", name);
+                            //println!("JOIN: nuovo gruppo {}", name);
                             let mut app = app_state.lock().unwrap();
                             //aggiungo gruppo alla lista di gruppi
                             app.groups
@@ -324,20 +324,17 @@ pub async fn connect(
                             app.login_error = Some(reason);
                         }
                         Ok(S2C::SendChatMessages { to, messages }) => {
-                            println!("RICEVUTA SENDCHATMESSAGES: {} {:?}", to, messages);
+                            //println!("RICEVUTA SENDCHATMESSAGES: {} {:?}", to, messages);
                             let mut app = app_state.lock().unwrap();
                             app.add_messages(to.clone(), messages.clone());
-                            println!("MESSAGGI: {:?}", messages)
                             //
                         }
                         Ok(S2C::SendGroupMessages { group, messages }) => {
-                            println!("Arrivato SendGroupMessages");
                             let mut app = app_state.lock().unwrap();
                             // Inserisci direttamente i MessageOut nella HashMap
                             app.groupMessages.insert(group, messages);
                         }
                         Ok(S2C::SendUserGroups { groups }) => {
-                            println!("SendUserGroups arrivato");
                             let mut app = app_state.lock().unwrap();
                             for group in groups {
                                 app.groups.insert(group.id, group);
