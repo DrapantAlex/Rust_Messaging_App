@@ -22,12 +22,12 @@ La documentazione prodotta è articolata in più sezioni, ciascuna finalizzata a
 
 # Manuale Utente
 
-### 1. Introduzione
+## 1. Introduzione
 L'applicazione prevede la possibilità di creare gruppi di utenti per la condivisione di messaggi. 
 L'ammissione alla chat è effettuata al primo avvio del programma, inviando al server una richiesta di login, inserendo username e password, mentre l'ingresso in un gruppo avviene solo su invito.
 Il programma prevede la possibilità di girare su almeno due diverse piattaforme (Windows, MacOS).
 Nella parte finale di questo documento, saranno presenti le prestazioni del sistema in termini di consumo di tempo di CPU e di dimensione dell'applicativo. Vengono anche generati i file log, riportando i dettagli sull'utilizzo della CPU ogni 2 minuti.
-#### 1.1 Requisiti principali
+### 1.1 Requisiti principali
 Il sistema, quindi, deve prevedere:
 - Creare conversazioni individuali o di gruppo.
 - Inviare e ricevere messaggi in tempo reale.
@@ -35,7 +35,7 @@ Il sistema, quindi, deve prevedere:
 - Il programma deve poter girare su almeno due diverse piattaforme, noi avviamo optato per : Windows e MacOS.
 - La creazione di log con i dettagli dell'utilizzo della CPU e una dimensione non troppo elevata del file applicativo.
 
-#### 1.2 Requisiti tecnici 
+### 1.2 Requisiti tecnici 
 
 **Sistema operativo** 
 - Windows 10 o successivo.
@@ -48,10 +48,10 @@ Il sistema, quindi, deve prevedere:
 - Rust : ≥ 1.80+.
 - Visual Studio Build Tools (C++ workload) su Windows mentre Xcode Command Line Tools su MacOS.
 
-### 2. Installazione
+## 2. Installazione
 In questa sezione vedremo come installare e far partire correttamente l'applicazione 
 
-#### 2.1 Download e setup
+### 2.1 Download e setup
 - Scaricare l'applicazione dal Repository ufficiale: 
 TODO AGGIUNGERE LINK
 - Aprire il progetto in Visual Studio Code o in qualunque altra idee.
@@ -59,7 +59,7 @@ TODO AGGIUNGERE LINK
   - `client/` → cartella contenente Client  
   - `server/` → cartella contenente la logica di gestione delle risorse  
 
-#### 2.2 Avvio e accesso
+### 2.2 Avvio e accesso
 1. Avviare il server aprendo il terminale e usare i seguenti comandi in bash:
   - cd server
   - cargo run (questo comando installerà autonomamente tutte le librerie necessarie per il corretto funzionamento dell'applicazione)
@@ -73,7 +73,7 @@ TODO AGGIUNGERE LINK
   - username: `elia`, password: `password`
 
 
-### 3. Funzionalità 
+## 3. Funzionalità 
 
 - **Autenticazione:** 
   - Login tramite credenziali
@@ -86,9 +86,9 @@ TODO AGGIUNGERE LINK
 - **Monitoraggio CPU:** 
   - Logging utilizzo CPU e memoria
 
-## Manuale del progettista
+# Manuale del progettista
 
-### 1. Struttura del Progetto
+## 1. Struttura del Progetto
 Il progetto è organizzato come un **Rust Workspace** suddiviso in quattro crate principali:
 
 - **`protocol/`**
@@ -96,29 +96,81 @@ Il progetto è organizzato come un **Rust Workspace** suddiviso in quattro crate
 - **`client/`**
 - **`hw-monitoring/`**
 
-### 2. Architettura del sistema
+## 2. Architettura del sistema
 TODO: AGGIUNGERE LA STRUTTURA DEL SISTEMA
 
-### 3. Struttura dei componenti
+## 3. Struttura dei componenti
 
-#### 3.1 Frontend (client/) TODO SIMO AGGIUNGI QUELLO CHE MANCA
-##### Gestione messaggi, gruppi
+### 3.1 Frontend (client/) 
+Il frontend è un'applicazione desktop sviluppata interamente in **Rust** utilizzando **egui**, un framework GUI nativo e immediato che offre un'esperienza utente fluida e reattiva.
 
-#### 3.2 Backend (server/) 
+#### Architettura
+L'applicazione client è strutturata attorno a uno state centralizzato (`AppState`) che gestisce tutti i dati dell'interfaccia:
+- **Autenticazione**: Stato di login gestito tramite enum `AuthState`
+- **Messaggistica**: HashMap separate per messaggi diretti (`messages`) e di gruppo (`group_messages`)
+- **Gruppi**: Lista dei gruppi con membri e metadati (`groups`)
+- **Gestione UI**: Stato dell'interfaccia (`selected_chat`,`input_message`, etc)
+
+#### Funzionalità principali
+
+#### Sistema di autenticazione
+- Schermata login con username e password
+- Validazione input e gestione errori
+- Transizione automatica all'interfaccia principale dopo il login
+
+#### Interfaccia chat
+L'interfaccia è divisa in tre pannelli: 
+1. Pannello Laterale (Sidebar): 
+    - Lista utenti connessi per chat dirette
+    - Lista dei gruppi con nome e conteggio membri
+    - Pulsante per la creazione di nuovi gruppi
+2. Pannello centrale:
+    - Header con informazioni sulla chat (nome utente/gruppo, lista membri)
+    - area messaggi con scroll
+    - campo di input per nuovi messaggi
+3. Modale per creazione gruppo:
+    - selezione multipla degli utenti da invitare
+    - campo per il nome del gruppo
+    - conferma/annullamento creazione gruppo
+
+#### Gestione messaggi
+
+- Caricamento Lazy: i messaggi vengono richiesti solo quando l'utente apre una chat
+- Cache locale: i messaggi caricati vengono salvati in memoria per evitare richieste duplicate
+- Separazione logica: HashMap separate per messaggi diretti e di gruppo
+- Timestamp: visualizzazione dell'ora di invio per ogni messaggio (facendo hover sul messaggio)
+
+#### Gestione gruppi
+
+- Creazione: selezione degli utenti e assegnazioni di un nome
+- Visualizzazione membri: Header espandibile
+- Colori utente: ogni membro riceve un colore distintivo generato deterministicamente
+- Uscita dal gruppo: Pulsante dedicato per uscire dal gruppo, con aggiornamento real-time agli altri membri
+
+#### Pattern di design
+Per riassumere, questi sono i pattern di design adoperati per la gestione del client:
+- **State management**: Stato centralizzato con lock (Mutex) per thread-safety
+- **Separation of concerns**: Funzioni separate per rendering dei diversi componenti UI
+- **Event-Driven**: Reazioni agli eventi utente e ai messaggi del server
+
+
+### 3.2 Backend (server/) 
 SCRIVERE COSA FANNO I VARI FILE TIPO MAIN.RS E SERVER.RS
-#### 3.2.1 I componenti principali sono all'interno della cartella src/
-##### Cartella contenente Database e API per interagire con il Database (db/)
+### 3.2.1 Contenuto delle cartelle 
+#### src/ - I componenti principali
+
+#### db/ Cartella contenente Database e API per interagire con il Database
 Dentro questa cartella sono presenti le api principali per interagire con il database, divise per logica:
 - `client.rs`: ottenere tutti i record riguardanti tutti i client registrati, autenticare il client, ottenere tutti e solo gli username degli utenti, ottenere l'id partendo dall'username e infine ottenere un record specifico di un utente partendo dall'id. TODO ELIA: NON SO SE AGGIUNGERE TUTTE LE FUNZIONI ANCHE QUELLE NON USATE
 - `groups.rs`: creare un gruppo, aggiungere membri al gruppo, ottenere tutti i gruppi di appartenenza di uno specifico user, ottenere tutti i componenti di uno specifico gruppo, abbandonare il gruppo e infine ricevere il nome del gruppo partendo dall'id.
 - `messages.rs`: ottenere tutti i messaggi scambiati da due client, salvare un messaggio nel DB e per ultimo prendere tutti i messaggi di un gruppo.
 - `mod.rs`: si occupa semplicemente di inizializzare il pool tramite un api che verrà successivamente chiamata nel `main.rs`
 
-#### 3.2.2 File `database1.sqlite`
+### 3.2.2 File `database1.sqlite`
 Questo file contiene il database ed è suddiviso nel seguente modo:
 - La struttura della tabella "clients" include le colonne : `id_client`, `nome_utente`, `password`, `salt`
 
-#### 3.3 Gestione comunicazioni server-client (protocol/)
+### 3.3 Gestione comunicazioni server-client (protocol/)
 Questo file si occupa di definire le strutture dati necessarie per la corretta formattazione dei messaggi scambiati tra client-server e tra database-server:
 - struct Message: serve per ottenere i messaggi dal database 
 - struct MessageOut: TODOALEX PER CONFERMA
@@ -139,12 +191,28 @@ Questo file si occupa di definire le strutture dati necessarie per la corretta f
 **Integrazione in server e client:** <br>
   - Dopo l'avvio del processo principale nel main.rs viene spawnato un task asincrono separato che monitora le risorse in background, questo per ogni nuova istanza di server o client avviata
 
-### 4. Analisi e valutazione 
+## 4. Analisi e valutazione 
 TODO METTERE GLI SCREENSHOT DEI LOG PER LE PRESTAZIONI, MAGARI VEDENDO CHE CON UN UTILIZZO DELLA GUI CLIENT AUMENTA L'USO DELLA CPU, OPPURE QUANDO SI INVIANO RISCHIESTE DA PROCESSARE AL SERVER AUMENTA L'USO PER IL SERVER
 
-### 5. Interfaccia grafica
-SCREENSHOT
+## 5. Interfaccia grafica
 
-### 6. Eseguibile
+### Schermata di login
+![LoginPage](images/login-page.png)
+
+### Ingresso nell'app
+![FirstPage](images/first-page.png)
+
+
+### Esempio di chat diretta
+<div style="display: flex; gap: 5px;">
+  <img src="images/chat1.png" width="50%">
+  <img src="images/chat2.png" width="50%">
+</div>
+
+### Esempio di chat di gruppo
+![GroupChat](images/groupchat.png)
+
+
+## 6. Eseguibile
 - Dimensione dell'eseguibile
 - Piattaforme su cui può essere eseguito 

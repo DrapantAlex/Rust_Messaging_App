@@ -458,7 +458,7 @@ fn render_group_chat(
                                 if msg.from != prev_msg_sender {
                                     ui.label(
                                         RichText::new(format!("{}", msg.from))
-                                            .size(10.0)
+                                            .size(12.0)
                                             .color(Color32::GRAY),
                                     );
                                 }
