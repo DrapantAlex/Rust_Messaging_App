@@ -5,6 +5,7 @@ edition = "2024"
 
 [dependencies]
 protocol = { path = "../protocol" }
+hw-monitoring = { path = "../hw-monitoring" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 uuid = { workspace = true,  features = ["v4", "serde"] }

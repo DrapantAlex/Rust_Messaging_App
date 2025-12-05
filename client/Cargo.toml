@@ -1,10 +1,11 @@
 [package]
-name = "client2"
+name = "client"
 version = "0.1.0"
 edition = "2024"
 
 [dependencies]
 protocol = { path = "../protocol" }
+hw-monitoring = { path = "../hw-monitoring" }
 anyhow = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
