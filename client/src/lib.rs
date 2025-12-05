@@ -9,6 +9,7 @@ use tokio::sync::mpsc;
 use tokio_tungstenite::{connect_async, tungstenite::Message};
 use uuid::Uuid;
 
+
 pub type ClientId = Uuid;
 pub type GroupId = Uuid;
 
@@ -47,7 +48,7 @@ pub struct AppState {
     //MESSAGGI
     //pub messages: Vec<CustomMessage>,
     pub messages: HashMap<String, Vec<protocol::MessageOut>>,
-    pub groupMessages: HashMap<Uuid, Vec<protocol::MessageOut>>,
+    pub group_messages: HashMap<Uuid, Vec<protocol::MessageOut>>,
     //GESTIONE UI
     pub input_message: String,
     pub creating_group: bool,
@@ -80,7 +81,7 @@ impl Default for AppState {
             selected_chat: None,
             input_message: String::new(),
             messages: HashMap::new(),
-            groupMessages: HashMap::new(),
+            group_messages: HashMap::new(),
             creating_group: false,
             group_selected_users: HashSet::new(),
             group_name: String::new(),
@@ -109,8 +110,8 @@ impl AppState {
 
     }
 
-    pub fn add_groupMessage(&mut self, group_id: Uuid, msg: protocol::MessageOut) {
-        self.groupMessages
+    pub fn add_group_message(&mut self, group_id: Uuid, msg: protocol::MessageOut) {
+        self.group_messages
             .entry(group_id)
             .or_insert_with(Vec::new)
             .push(msg);
@@ -176,7 +177,8 @@ pub async fn connect(
     addr: &str,
     app_state: Arc<std::sync::Mutex<AppState>>,
 ) -> Result<ClientHandle> {
-    let (ws_stream, _resp) = connect_async(addr).await?;
+    let url = format!("ws://{}", addr);
+    let (ws_stream, _resp) = connect_async(url).await?;
     println!("Connesso al server");
 
     let (mut write, mut read) = ws_stream.split();
@@ -215,7 +217,6 @@ pub async fn connect(
         }
     };
 
-    let my_id_for_reader = my_id;
     // reader task
     tokio::spawn(async move {
         while let Some(msg) = read.next().await {
@@ -257,7 +258,7 @@ pub async fn connect(
                         }) => {
                             //("[GRUPPO {group}] {from}: {text}");
                             let mut app = app_state.lock().unwrap();
-                            app.groupMessages
+                            app.group_messages
                                 .entry(group)
                                 .or_insert_with(Vec::new)
                                 .push(protocol::MessageOut {
@@ -332,7 +333,7 @@ pub async fn connect(
                         Ok(S2C::SendGroupMessages { group, messages }) => {
                             let mut app = app_state.lock().unwrap();
                             // Inserisci direttamente i MessageOut nella HashMap
-                            app.groupMessages.insert(group, messages);
+                            app.group_messages.insert(group, messages);
                         }
                         Ok(S2C::SendUserGroups { groups }) => {
                             let mut app = app_state.lock().unwrap();

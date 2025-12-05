@@ -1,15 +1,14 @@
 use futures_util::{SinkExt, StreamExt};
 use protocol::{ClientToServer as C2S, ServerToClient as S2C};
-use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use tokio::net::TcpListener;
 use tokio::sync::Mutex;
-use tokio::sync::mpsc::{self, UnboundedSender};
+use tokio::sync::mpsc;
 use tokio_tungstenite::{accept_async, tungstenite::Message};
 use uuid::Uuid; // libreria per generare id
 
 mod server;
-use server::{ConnectionId, ServerState, Tx};
+use server::{ServerState, Tx};
 
 mod db;
 use db::DbPool; // Importa il tipo del Pool
@@ -18,11 +17,53 @@ type Rx = mpsc::UnboundedReceiver<String>;
 
 use hw_monitoring::CpuMonitor;
 
+////////////////////////////////////////////////////
+/// PARTE PER OTTENERE L'INDIRIZZO IP DEL SERVER ///
+////////////////////////////////////////////////////
+use std::net::UdpSocket;
+
+fn get_local_ip() -> Option<String> {
+    // Tenta di connettersi a un IP pubblico (Google DNS).
+    // Non invia dati reali, serve solo per vedere quale interfaccia usa l'OS.
+    match UdpSocket::bind("0.0.0.0:0") {
+        Ok(socket) => match socket.connect("8.8.8.8:80") {
+            Ok(_) => match socket.local_addr() {
+                Ok(addr) => Some(addr.ip().to_string()),
+                Err(_) => None,
+            },
+            Err(_) => None,
+        },
+        Err(_) => None,
+    }
+}
+
+//////////////////////////////////////////////////////
+
 #[tokio::main]
 async fn main() {
-    let addr = "127.0.0.1:9001";
+    // OTTENERE INDIRIZZO IP DEL SERVER //
+    println!(
+        r#"    ____                    _          
+   / __ \__  ______ _____ _(_)___  ___ 
+  / /_/ / / / / __ `/ __ `/ / __ \/ _ \
+ / _, _/ /_/ / /_/ / /_/ / / / / /  __/
+/_/ |_|\__,_/\__, /\__, /_/_/ /_/\___/ 
+            /____//____/               "#
+    );
+    if let Some(ip) = get_local_ip() {
+        println!("--------------------------------------------------");
+        println!("Il Server è attivo!");
+        println!("Per connetterti da un altro PC usa questo comando:");
+        println!("cargo run -- {}:3001", ip);
+        println!("--------------------------------------------------");
+    } else {
+        println!("Impossibile rilevare l'IP locale automaticamente.");
+    }
+    ////////////////////////////////////////
+
+    let addr = "0.0.0.0:3001";
     let listener = TcpListener::bind(&addr).await.unwrap();
-    println!("Server WebSocket in ascolto su {}", addr);
+    //println!("Server WebSocket in ascolto su {}", addr);
 
     // inizializzo il db
     let db_url = "./src/database1.sqlite";
@@ -52,18 +93,28 @@ async fn main() {
 
     /*listener.accept() -> il server si mette in ascolto passivamente sulla porta addr e attende una richiesta. Se la richiesta è accettata,
     gli viene restituito un TcpStream*/
-    while let Ok((stream, _)) = listener.accept().await {
+    while let Ok((stream, addr)) = listener.accept().await {
+        println!("Nuova connessione da {}", addr);
         let state_accept = Arc::clone(&state);
 
         // CREAZIONE THREAD PER UNA NUOVA CONNESSIONE
         tokio::spawn(async move {
+            //println!("🟡 Tentativo handshake WebSocket con {}", addr);
             /*accept_async(stream) -> esegue l'handshake lato server e restituisce un WebSocketStream. Non lo eseguo al di fuori del ciclo per
             creare canali dedicati ad ogni client*/
-            let ws_stream = accept_async(stream).await.unwrap();
-
+            let ws_stream = match accept_async(stream).await {
+                Ok(ws) => {
+                    //println!("🟢 Handshake completato con {}", addr);
+                    ws
+                }
+                Err(e) => {
+                    eprintln!("Errore durante handshake WebSocket con {}: {}", addr, e);
+                    return; // Esce dal task senza crashare il server
+                }
+            };
             //Generazione casuale dell'id associato al client
             let id = Uuid::new_v4();
-            println!("Nuova connessione con {} ", id);
+            //println!("Nuova connessione stabilita {}-{} ", id, addr);
 
             let (mut ws_write, mut ws_read) = ws_stream.split();
 

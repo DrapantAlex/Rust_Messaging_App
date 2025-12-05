@@ -50,7 +50,7 @@ pub async fn get_all_clients(pool: &DbPool) -> Result<Vec<Clients>, sqlx::Error>
 
 // aggiungere nuovo client
 /// Registra un nuovo client (gestisce hashing della password chiaamndo helper)
-pub async fn register_client(
+pub async fn _register_client(
     pool: &DbPool,
     nome_utente: String,
     password: String, // password in chiaro dal client
@@ -61,7 +61,7 @@ pub async fn register_client(
     }
 
     //Controllo se esiste già
-    if username_exists(pool, &nome_utente)
+    if _username_exists(pool, &nome_utente)
         .await
         .map_err(|e| e.to_string())?
     {
@@ -159,7 +159,7 @@ pub async fn get_client_by_username(
 }
 
 /// eliminare un client
-pub async fn delete_client(pool: &DbPool, id_client: Uuid) -> Result<(), sqlx::Error> {
+pub async fn _delete_client(pool: &DbPool, id_client: Uuid) -> Result<(), sqlx::Error> {
     sqlx::query("DELETE FROM Clients WHERE id_client = ?")
         .bind(id_client)
         .execute(pool)
@@ -169,7 +169,7 @@ pub async fn delete_client(pool: &DbPool, id_client: Uuid) -> Result<(), sqlx::E
 
 /// tutti gli utenti registrati (LEN, solo numero)
 /// Lista di tutti i client registrati
-pub async fn count_clients(pool: &DbPool) -> Result<i32, sqlx::Error> {
+pub async fn _count_clients(pool: &DbPool) -> Result<i32, sqlx::Error> {
     let (count,): (i32,) = sqlx::query_as("SELECT COUNT(*) FROM Clients")
         .fetch_one(pool)
         .await?;
@@ -177,7 +177,7 @@ pub async fn count_clients(pool: &DbPool) -> Result<i32, sqlx::Error> {
 }
 
 /// Verifica se username esiste
-pub async fn username_exists(pool: &DbPool, nome_utente: &str) -> Result<bool, sqlx::Error> {
+pub async fn _username_exists(pool: &DbPool, nome_utente: &str) -> Result<bool, sqlx::Error> {
     let (count,): (i32,) = sqlx::query_as("SELECT COUNT(*) FROM Clients WHERE nome_utente = ?")
         .bind(nome_utente)
         .fetch_one(pool)
