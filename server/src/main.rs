@@ -49,11 +49,11 @@ async fn main() {
             /____//____/               "#
     );
     if let Some(ip) = get_local_ip() {
-        println!("------------------------------------------------");
+        println!("--------------------------------------------------");
         println!("Il Server è attivo!");
-        println!("Per connetterti dall'altro PC usa questo comando:");
-        println!("cargo run -- {}:3001", ip); // Supponendo porta 2000
-        println!("------------------------------------------------");
+        println!("Per connetterti da un altro PC usa questo comando:");
+        println!("cargo run -- {}:3001", ip);
+        println!("--------------------------------------------------");
     } else {
         println!("Impossibile rilevare l'IP locale automaticamente.");
     }
@@ -91,12 +91,12 @@ async fn main() {
 
         // CREAZIONE THREAD PER UNA NUOVA CONNESSIONE
         tokio::spawn(async move {
-            println!("🟡 Tentativo handshake WebSocket con {}", addr);
+            //println!("🟡 Tentativo handshake WebSocket con {}", addr);
             /*accept_async(stream) -> esegue l'handshake lato server e restituisce un WebSocketStream. Non lo eseguo al di fuori del ciclo per
             creare canali dedicati ad ogni client*/
             let ws_stream = match accept_async(stream).await {
                 Ok(ws) => {
-                    println!("🟢 Handshake completato con {}", addr);
+                    //println!("🟢 Handshake completato con {}", addr);
                     ws
                 }
                 Err(e) => {
@@ -106,7 +106,7 @@ async fn main() {
             };
             //Generazione casuale dell'id associato al client
             let id = Uuid::new_v4();
-            println!("Nuova connessione stabilita {}-{} ", id, addr);
+            //println!("Nuova connessione stabilita {}-{} ", id, addr);
 
             let (mut ws_write, mut ws_read) = ws_stream.split();
 

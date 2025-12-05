@@ -757,7 +757,7 @@ impl ServerState {
         };
 
         let msg = S2C::SendUserGroups { groups: groups_out };
-        println!("Pronto a inviare {:?}", msg);
+        //println!("Pronto a inviare {:?}", msg);
         if let Ok(payload) = serde_json::to_string(&msg) {
             let _ = tx.send(payload);
         }
@@ -902,7 +902,7 @@ pub async fn process_command(state: Arc<Mutex<ServerState>>, id: ConnectionId, c
                         C2S::GetChatMessages { to } => {
                             //println!("L'utente ha richiesto i messaggi di chat: [{}]", to);
                             st.handle_get_chat_messages(id, to).await;
-                            println!("processo finito");
+                            //println!("processo finito");
                             ServerAction::DoNothing
                         }
                         /*  C2S::GetUserGroups {} => {
