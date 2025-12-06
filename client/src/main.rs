@@ -1,5 +1,5 @@
 use chrono;
-use client2::*; // importa da lib.rs
+use client::*; // importa da lib.rs
 use eframe::egui::{self, Id, Margin, TopBottomPanel};
 use egui::{Align, Button, Color32, Frame, RichText, TextEdit, Vec2, Window};
 use protocol::ClientToServer as C2S;
