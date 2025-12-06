@@ -32,7 +32,7 @@ impl CpuMonitor {
     // Start monitoring CPU usage every 2 minutes (FOR TESTING EVERY 30 SECONDS) #TODO
     // spawned as a tokio task in the various main(s)
     pub async fn start_monitoring(self) {
-        let mut interval = interval(Duration::from_secs(30)); 
+        let mut interval = interval(Duration::from_secs(5)); 
 
         loop {
             interval.tick().await;

@@ -19,12 +19,15 @@ struct Ruggine {
 }
 
 impl Ruggine {
-    fn new(_: &eframe::CreationContext<'_>, runtime: tokio::runtime::Handle) -> Self {
+    fn new(cc: &eframe::CreationContext<'_>, runtime: tokio::runtime::Handle) -> Self {
         let state = Arc::new(Mutex::new(AppState::default()));
         let client_handle = Arc::new(Mutex::new(None));
 
         let state_clone = Arc::clone(&state);
         let handle_clone = Arc::clone(&client_handle);
+
+        // CLONO IL CONTESTO DA PASSARE AL THREAD DI RETE
+        let ctx_clone = cc.egui_ctx.clone();
 
         let args: Vec<String> = env::args().collect();
         let default_addr = "127.0.0.1:3001".to_string();
@@ -39,7 +42,7 @@ impl Ruggine {
         println!("Tentativo di connessione a: {}", server_addr.clone());
 
         runtime.spawn(async move {
-            match connect(&server_addr, state_clone).await {
+            match connect(&server_addr, state_clone, ctx_clone).await {
                 Ok(handle) => {
                     println!("Connesso con successso!");
                     *handle_clone.lock().unwrap() = Some(handle)
@@ -99,7 +102,8 @@ impl eframe::App for Ruggine {
                 });
             }
         }
-        ctx.request_repaint();
+        // commentato per diminuire l'utilizzo di CPU
+        //ctx.request_repaint();
     }
 }
 

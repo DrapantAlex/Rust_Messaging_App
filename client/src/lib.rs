@@ -176,6 +176,7 @@ impl AppState {
 pub async fn connect(
     addr: &str,
     app_state: Arc<std::sync::Mutex<AppState>>,
+    ctx: egui::Context
 ) -> Result<ClientHandle> {
     let url = format!("ws://{}", addr);
     let (ws_stream, _resp) = connect_async(url).await?;
@@ -222,6 +223,7 @@ pub async fn connect(
         while let Some(msg) = read.next().await {
             match msg {
                 Ok(Message::Text(txt)) => {
+                    let mut repaint_needed = false;
                     match serde_json::from_str::<S2C>(&txt) {
                         Ok(S2C::Dm {
                             from,
@@ -248,7 +250,7 @@ pub async fn connect(
                                     to: receiver_username,
                                 },
                             );
-                            //println!("Reader thread MyApp ptr: {:p}", &*app_unlocked);
+                            repaint_needed = true;
                         }
                         Ok(S2C::GroupMsg {
                             from,
@@ -268,6 +270,7 @@ pub async fn connect(
                                     to: String::new(),
                                     timestamp: timestamp,
                                 });
+                                repaint_needed = true;
                         }
                         Ok(S2C::UserLeft { group, user }) => {
                             //println!("{} ha lasciato il gruppo! {:?}", user, group);
@@ -288,6 +291,7 @@ pub async fn connect(
                                     }
                                 }
                             }
+                            repaint_needed = true;
                         }
                         Ok(S2C::Sys { text }) => println!("[SYS] {text}"),
                         Ok(S2C::Err { text }) => eprintln!("[ERR] {text}"),
@@ -297,6 +301,7 @@ pub async fn connect(
                             let mut clients = client_list_for_read.lock().unwrap();
                             *clients = list;
                             //println!("Lista aggiornata: {:?}", clients);
+                            repaint_needed = true;
                         }
                         Ok(S2C::GroupCreated { id, name, members }) => {
                            //println!("GRUPPO CREATO: {}", name);
@@ -306,6 +311,7 @@ pub async fn connect(
                                 .insert(id, protocol::GroupOut { id, name, members });
                             // Seleziono automaticamente il nuovo gruppo -> solo per il creatore, infatti per la join no
                             app.selected_chat = Some(ChatTarget::Group(id));
+                            repaint_needed = true;
                         }
                         Ok(S2C::Join { id, name, members }) => {
                             //println!("JOIN: nuovo gruppo {}", name);
@@ -313,36 +319,44 @@ pub async fn connect(
                             //aggiungo gruppo alla lista di gruppi
                             app.groups
                                 .insert(id, protocol::GroupOut { id, name, members });
+                            repaint_needed = true;
                         }
                         Ok(S2C::LoginSuccess { user_id, username }) => {
                             let mut app = app_state.lock().unwrap();
                             app.auth_state = AuthState::Authenticated { user_id, username };
                             app.password_input.clear(); // Pulisci la password per sicurezza
+                            repaint_needed = true;
                         }
                         Ok(S2C::LoginFailed { reason }) => {
                             let mut app = app_state.lock().unwrap();
                             app.auth_state = AuthState::NotAuthenticated;
                             app.login_error = Some(reason);
+                            repaint_needed = true;
                         }
                         Ok(S2C::SendChatMessages { to, messages }) => {
                             //println!("RICEVUTA SENDCHATMESSAGES: {} {:?}", to, messages);
                             let mut app = app_state.lock().unwrap();
                             app.add_messages(to.clone(), messages.clone());
-                            //
+                            repaint_needed = true;
                         }
                         Ok(S2C::SendGroupMessages { group, messages }) => {
                             let mut app = app_state.lock().unwrap();
                             // Inserisci direttamente i MessageOut nella HashMap
                             app.group_messages.insert(group, messages);
+                            repaint_needed = true;
                         }
                         Ok(S2C::SendUserGroups { groups }) => {
                             let mut app = app_state.lock().unwrap();
                             for group in groups {
                                 app.groups.insert(group.id, group);
                             }
+                            repaint_needed = true;
                         }
-                        Err(e) => println!("<< {txt} (non-JSON: {e})"),
+                        Err(e) => println!("<< {txt} (non-JSON: {e})"), 
                     }
+                    if repaint_needed {
+                            ctx.request_repaint();
+                        }
                 }
                 Ok(_) => {}
                 Err(e) => {
