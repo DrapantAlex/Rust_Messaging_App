@@ -17,8 +17,6 @@ pub struct Clients {
 // ===================================================================
 
 /// Lista di tutti i client (non quelli connessi, tutti)
-/// 
-/// L'HO MODIFICATA PER FARE IL PARSING DA STRING A UUID
 pub async fn get_all_clients(pool: &DbPool) -> Result<Vec<Clients>, sqlx::Error> {
     let rows = sqlx::query("SELECT id_client, nome_utente, password, salt FROM Clients")
         .fetch_all(pool)
@@ -48,14 +46,13 @@ pub async fn get_all_clients(pool: &DbPool) -> Result<Vec<Clients>, sqlx::Error>
     Ok(clients)
 }
 
-// aggiungere nuovo client
 /// Registra un nuovo client (gestisce hashing della password chiaamndo helper)
 pub async fn _register_client(
     pool: &DbPool,
     nome_utente: String,
     password: String, // password in chiaro dal client
 ) -> Result<Clients, String> {
-    // 1. Validazione
+    
     if nome_utente.len() < 3 {
         return Err("Username troppo corto".into());
     }
@@ -74,7 +71,7 @@ pub async fn _register_client(
     // Hash password
     let password_hash = _hash_password(&password, &salt);
 
-    // inserisci nel DB
+    // Inserisci nel DB
     _insert_client(pool, nome_utente, password_hash, salt)
         .await
         .map_err(|e| e.to_string())
@@ -92,22 +89,14 @@ pub async fn authenticate_client(
         .map_err(|e| e.to_string())?
         .ok_or("Username non trovato")?;
 
-
-    /* println!("Salt dal DB: {}", client.salt);
-    println!("Password inserita: {}", password); */
-
-    // 2. Verifica password
+    // Verifica password
     let computed_hash = _hash_password(&password, &client.salt); 
-    /* println!("Hash calcolato:  {}", computed_hash);
-    println!("Hash nel DB:     {}", client.password);
-    println!("Match: {}", computed_hash == client.password); */
+    
     if computed_hash != client.password {
         return Err("Password errata".into());
     }
 
-   //println!("Autenticazione riuscita!");
-
-    // 3. Autenticazione riuscita
+    // Autenticazione riuscita
     Ok(client)
 }
 
@@ -149,7 +138,7 @@ pub async fn get_client_by_username(
                 salt: salt_db,
             };
             
-            Ok(Some(client))  // <-- IMPORTANTE: ritorna Some(client) invece di None!
+            Ok(Some(client))  // Ritorna Some(client), non None!
         }
         None => {
             println!("Nessun client trovato nel database");
@@ -158,7 +147,7 @@ pub async fn get_client_by_username(
     }
 }
 
-/// eliminare un client
+/// Eliminare un client
 pub async fn _delete_client(pool: &DbPool, id_client: Uuid) -> Result<(), sqlx::Error> {
     sqlx::query("DELETE FROM Clients WHERE id_client = ?")
         .bind(id_client)
@@ -167,7 +156,6 @@ pub async fn _delete_client(pool: &DbPool, id_client: Uuid) -> Result<(), sqlx::
     Ok(())
 }
 
-/// tutti gli utenti registrati (LEN, solo numero)
 /// Lista di tutti i client registrati
 pub async fn _count_clients(pool: &DbPool) -> Result<i32, sqlx::Error> {
     let (count,): (i32,) = sqlx::query_as("SELECT COUNT(*) FROM Clients")
@@ -234,7 +222,7 @@ pub async fn get_ids_for_usernames(
     // Crea placeholders per la clausola IN: "?, ?, ?"
     let placeholders = usernames.iter().map(|_| "?").collect::<Vec<_>>().join(", ");
     
-    // NOTA: Qui cerchiamo per nome_utente
+    // cerchiamo per nome_utente
     let sql = format!(
         "SELECT id_client, nome_utente FROM clients WHERE nome_utente IN ({})",
         placeholders
@@ -264,17 +252,17 @@ pub async fn get_ids_for_usernames(
 // PRIVATE HELPERS - funzioni interne, non esportate
 // ============================================================
 
-/// Inserisce client nel DB (low-level, assume password già hashata)
+/// Inserisce client nel DB 
 async fn _insert_client(
     pool: &DbPool,
     nome_utente: String,
     password_hash: String,
     salt: String,
 ) -> Result<Clients, sqlx::Error> {
-    let new_id = Uuid::new_v4(); // Generate new UUID
+    let new_id = Uuid::new_v4(); // Genera nuovo UUID
 
     sqlx::query("INSERT INTO Clients (id_client, nome_utente, password, salt) VALUES (?, ?, ?, ?)")
-        .bind(new_id.to_string()) // Convert Uuid → TEXT
+        .bind(new_id.to_string()) // Converte Uuid → TEXT
         .bind(&nome_utente)
         .bind(&password_hash)
         .bind(&salt)
@@ -282,7 +270,7 @@ async fn _insert_client(
         .await?;
 
     Ok(Clients {
-        id_client: new_id, // Return the Uuid
+        id_client: new_id, // Ritorna il nuovo UUID
         nome_utente,
         password: password_hash,
         salt,
@@ -295,7 +283,6 @@ fn _generate_salt() -> String {
     let mut rng = rand::thread_rng();
     let mut salt = [0u8; 16];
     rng.fill(&mut salt);
-    //let salt = rng.gen::<[u8; 16]>();
     hex::encode(salt)
 }
 

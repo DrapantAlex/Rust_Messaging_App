@@ -15,7 +15,6 @@ pub struct CpuMonitor {
 
 impl CpuMonitor {
     // Create a new CPU monitor for a specific process
-    // process_name: "server", "client"...
     pub fn new(process_name: &str) -> Self {
         let full_name = format!("{}-{}", process_name, std::process::id());
         let log_path = "logs/cpu_usage.log".to_string();
@@ -29,10 +28,10 @@ impl CpuMonitor {
         }
     } 
 
-    // Start monitoring CPU usage every 2 minutes (FOR TESTING EVERY 30 SECONDS) #TODO
+    /// Start monitoring CPU usage every 2 minutes 
     // spawned as a tokio task in the various main(s)
     pub async fn start_monitoring(self) {
-        let mut interval = interval(Duration::from_secs(5)); 
+        let mut interval = interval(Duration::from_secs(120)); 
 
         loop {
             interval.tick().await;
@@ -82,7 +81,7 @@ impl CpuMonitor {
         file.write_all(entry.as_bytes())?;
         file.flush()?;
 
-        // file.unlock()?; !!!! unnecessary, it's counter-intuitive tho
+        // file.unlock()?; !!!! unnecessary, even if it's counter-intuitive
         // Lock is automatically released when `file` goes out of scope,
         // best practice for rust fs2
 

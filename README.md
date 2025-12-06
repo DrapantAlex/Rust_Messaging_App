@@ -201,7 +201,7 @@ Questa cartella contiene il punto di ingresso dell'applicazione e la logica di g
 Questa cartella astrae la logica di persistenza dei dati. Contiene i moduli che espongono funzioni Rust per eseguire query SQL sul database SQLite, suddivisi per entità logica:
 - `client.rs`: Gestisce le operazioni relative agli account utente: 
   - **Autenticazione**: verifica della validità della coppia username/password (con gestione dell'hashing).
-  - **Risoluzione identità**: conversione massiva da Username a UUID e viceversa, necessaria per mappare i messaggi in arrivo (che contengono ID) ai nomi visualizzati nella GUI.
+  - **Risoluzione identità**: conversione da Username a UUID e viceversa, necessaria per mappare i messaggi in arrivo (che contengono ID) ai nomi visualizzati nella GUI.
   - **Recupero dati**: ottenimento della lista completa dei client o di singoli record utente.
 
 - **`groups.rs`**: Gestisce la struttura e la composizione dei gruppi. Include funzioni per:
@@ -228,7 +228,7 @@ Sono definite due enum principali nel crate condiviso `protocol`:
 - `ClientToServer`: Comandi inviati dal client (es. `Login`, `Dm`,`CreateGroup`).
 - `ServerToClient`: Risposte o eventi push dal server (es `Welcome`,`Dm`,`Join`,`LoginSuccess`).
 
-#### n.n Monitoraggio risorse hardware
+## 3.4 Monitoraggio risorse hardware
 **Struttura:** <br>
 - Crate separato hw-monitoring con dipendenze: sysinfo, chrono, tokio, fs2
 - Struct CpuMonitor che traccia nome processo, path log, e System di sysinfo
