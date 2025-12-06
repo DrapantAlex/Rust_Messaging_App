@@ -180,7 +180,6 @@ pub async fn connect(
 ) -> Result<ClientHandle> {
     let url = format!("ws://{}", addr);
     let (ws_stream, _resp) = connect_async(url).await?;
-    println!("Connesso al server");
 
     let (mut write, mut read) = ws_stream.split();
 

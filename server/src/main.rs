@@ -54,7 +54,7 @@ async fn main() {
         println!("--------------------------------------------------");
         println!("Il Server è attivo!");
         println!("Per connetterti da un altro PC usa questo comando:");
-        println!("cargo run -- {}:3001", ip);
+        println!("cargo run --release -- {}:3001", ip);
         println!("--------------------------------------------------");
     } else {
         println!("Impossibile rilevare l'IP locale automaticamente.");
