@@ -24,7 +24,7 @@ La documentazione prodotta è articolata in più sezioni, ciascuna finalizzata a
 
 ## 1. Introduzione
 L'applicazione consente di creare gruppi di utenti per la condivisione di messaggi. 
-L'accesso alla chat è effettuata all'avvio del programma, tramite una richiesta di login al server, fornendo **username** e **password**, mentre l'ingresso nei gruppi avviene esclusivamente tramite invito.
+L'accesso alla chat è effettuato all'avvio del programma, tramite una richiesta di login al server: è necessario fornire **username** e **password** di un account già presente nel database (pre-popolato). L'ingresso nei gruppi, invece, avviene esclusivamente tramite invito.
 L'applicazione è progettata per funzionare sui principali sistemi operativi, Windows, MacOS e Linux.
 Nella parte finale di questo documento sono riportate le prestazioni del sistema, incluse le misurazioni del tempo di CPU e della dimensione dell’eseguibile. Inoltre, il sistema genera file di log contenenti i dettagli sull’utilizzo della CPU, registrati ogni 2 minuti.
 
