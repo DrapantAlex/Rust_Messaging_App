@@ -9,7 +9,7 @@ use std::{
 };
 use uuid::Uuid;
 
-use std::env; // to obtain the address from cli
+use std::env; // per ottenere gli argomenti da CLI
 
 struct Ruggine {
     state: Arc<Mutex<AppState>>,
@@ -102,14 +102,15 @@ impl eframe::App for Ruggine {
                 });
             }
         }
+        
         // commentato per diminuire l'utilizzo di CPU
         //ctx.request_repaint();
     }
 }
 
-// Funzione per il pannello sinistro (Nome app + tuo id + lista chat)
+// Funzione per il pannello sinistro (Nome app + tuo username + lista chat)
 fn render_side_panel(
-    ui: &mut egui::Ui, //UI
+    ui: &mut egui::Ui, 
     state: &mut AppState,
     client: Option<&ClientHandle>,
 ) {
@@ -127,7 +128,7 @@ fn render_side_panel(
         .id_source("dm_scroll")
         .max_height(200.0)
         .show(ui, |ui| {
-            // Estrai l'username corrente dall'auth_state di AppState
+            // Estrazione dell'username corrente dall'auth_state di AppState
             if let AuthState::Authenticated {
                 username: my_username,
                 ..
@@ -211,12 +212,12 @@ fn render_side_panel(
 
     ui.add_space(10.0);
 
-    // Riquadro fisso in basso (esempio con un bottone o qualsiasi widget)
+    // Riquadro fisso in basso (username e pulsante nuovo gruppo)
     ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
         if let Some(_) = client {
             egui::Frame::none()
-                .stroke(egui::Stroke::new(2.0, egui::Color32::from_rgb(5, 94, 237))) // bordo
-                .rounding(egui::Rounding::same(6.0)) // angoli arrotondati
+                .stroke(egui::Stroke::new(2.0, egui::Color32::from_rgb(5, 94, 237))) 
+                .rounding(egui::Rounding::same(6.0)) 
                 .inner_margin(egui::Margin::symmetric(8.0, 15.0))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
@@ -238,7 +239,7 @@ fn render_side_panel(
         }
     });
 
-    // --- POPUP MODALE PER CREARE GRUPPO ---
+    // POPUP MODALE PER CREARE GRUPPO 
     if state.creating_group {
         Window::new("Crea Nuovo Gruppo")
             .collapsible(false)
@@ -313,15 +314,15 @@ fn render_central_panel(ui: &mut egui::Ui, state: &mut AppState, client: &Client
     }
 }
 
-// cosa mostrare quando viene selezionata la chat (destinatario, messaggi vecchi, casella invio)
+// funzione per interfaccia grafica della chat
 fn render_dm_chat(
     ui: &mut egui::Ui,
-    other_username: &String, //ID of the DESTINATARIO
+    other_username: &String, //username of the DESTINATARIO
     state: &mut AppState,
     client: &ClientHandle,
 ) {
-    render_chat_header(ui, &other_username.clone());
-    //ui.label(format!("{}", id));    //destinatario chat.
+    render_chat_header(ui, &other_username.clone()); //destinatario chat.
+    //ui.label(format!("{}", id));    
     ui.separator();
 
     // Estrai l'username una volta sola all'inizio
@@ -334,7 +335,7 @@ fn render_dm_chat(
     };
 
     let total_height = ui.available_height();
-    let input_height = 80.0; // spazio per casella + bottone
+    let input_height = 80.0; // spazio per casella + pulsnate
     let messages_height = total_height - input_height - 4.0; // 4 px margine
 
     egui::ScrollArea::vertical()
@@ -372,12 +373,12 @@ fn render_dm_chat(
                 invia_messaggio(state, client, other_username, text_edit_id, ui);
             }
 
-            //////////////////// INVIO CON ENTER (ma non con SHIFT+ENTER)
+            //////////////////// INVIO CON ENTER //////////
             let enter_pressed = ui.input(|i| i.key_pressed(egui::Key::Enter));
             let shift_held = ui.input(|i| i.modifiers.shift);
             // usiamo response.has_focus() per evitare invii da altre parti
             if enter_pressed && !shift_held && response.has_focus() {
-                // prima rimuoviamo eventuali newline finali che l'editor ha inserito
+                // prima rimuoviamo eventuali newline finali che l'utente ha inserito
                 while state.input_message.ends_with('\n') || state.input_message.ends_with('\r') {
                     state.input_message.pop();
                 }
@@ -385,9 +386,6 @@ fn render_dm_chat(
                 if !state.input_message.trim().is_empty() {
                     invia_messaggio(state, client, other_username, text_edit_id, ui);
                 }
-
-                // opzionale: se vuoi cancellare il campo dopo invio
-                // state.input_text.clear();
 
                 // riposiziona il focus nella TextEdit (utile per continuare a scrivere)
                 ui.memory_mut(|m| m.request_focus(response.id));
@@ -441,7 +439,7 @@ fn render_group_chat(
                 _ => return, // Non autenticato, esci
             };
 
-            // PRIMA: Calcola i colori (questo può richiedere un borrow mutabile)
+            // PRIMA: Calcola i colori 
             let user_colors: HashMap<String, Color32> =
                 if let Some(group_messages) = state.group_messages.get(group_id) {
                     group_messages
@@ -533,9 +531,7 @@ fn render_group_chat(
                 text_response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
 
             if (button_clicked || enter_pressed) && !state.input_message.is_empty() {
-                // Invia messaggio al gruppo
-
-                // COMMENTATA PERCHè IL MESSAGGIO VIENE AGGIUNTO QUANDO VIENE RICEVUTO, DATO CHE IL SERVER INOLTRA A TUTTI
+                
                 state.add_group_message(
                     *group_id,
                     protocol::MessageOut {
@@ -597,9 +593,8 @@ fn invia_messaggio(
 }
 
 fn render_chat_header(ui: &mut egui::Ui, id: &String) {
-    // Crea un Frame con sfondo e angoli arrotondati
     Frame::none()
-        .fill(Color32::from_rgb(4, 26, 125)) // colore di sfondo
+        .fill(Color32::from_rgb(4, 26, 125)) 
         .inner_margin(Margin {
             top: 8.0,
             bottom: 8.0,
@@ -608,7 +603,6 @@ fn render_chat_header(ui: &mut egui::Ui, id: &String) {
         })
         .rounding(6.0)
         .show(ui, |ui| {
-            // ui.horizontal ti permette di occupare tutta la larghezza
             ui.horizontal(|ui| {
                 ui.label(
                     RichText::new(format!("{}", id))
@@ -616,12 +610,11 @@ fn render_chat_header(ui: &mut egui::Ui, id: &String) {
                         .size(20.0)
                         .heading(),
                 );
-                ui.add_space(ui.available_width()); // spinge il testo a sinistra, mantiene lo sfondo pieno
+                ui.add_space(ui.available_width()); 
             });
         });
 }
 
-// Modifica la firma per restituire un Option<Uuid>
 fn render_groupchat_header(
     ui: &mut egui::Ui,
     group_id: &String,
@@ -729,7 +722,7 @@ fn chat_bubble(
     let bg = if mine {
         Color32::from_rgb(5, 94, 237) // blu chiaro
     } else {
-        Color32::from_rgb(227, 227, 227) // azzurrino chiaro
+        Color32::from_rgb(227, 227, 227) // grigio chiaro
     };
 
     let text_color = if mine { Color32::WHITE } else { Color32::BLACK };
@@ -808,7 +801,7 @@ fn render_login_screen(ui: &mut egui::Ui, state: &mut AppState, client: Option<&
         // Username input
         ui.horizontal(|ui| {
             let available_width = ui.available_width();
-            let field_width = 300.0; // Larghezza desiderata per il campo
+            let field_width = 300.0;
             let spacing = (available_width - field_width) / 2.0;
 
             ui.add_space(spacing.max(0.0));
@@ -895,7 +888,7 @@ fn render_login_screen(ui: &mut egui::Ui, state: &mut AppState, client: Option<&
         // Mostra loading se sta autenticando
         ui.horizontal(|ui| {
             let available_width = ui.available_width();
-            let field_width = 300.0; // Larghezza desiderata per il campo
+            let field_width = 300.0; 
             let spacing = (available_width - field_width) / 2.0;
 
             ui.add_space(spacing.max(0.0));
@@ -923,7 +916,7 @@ fn main() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let handle = rt.handle().clone();
 
-    // start cpu monitoring on a separate task
+    // cpu monitoring (altro thread)
     let monitor = hw_monitoring::CpuMonitor::new("client");
     handle.spawn(async move {
         monitor.start_monitoring().await;
@@ -944,7 +937,7 @@ fn main() {
         "Ruggine",
         native_options,
         Box::new(move |cc| {
-            // Forza la modalità light
+            // Forzo la modalità light (scelta stilistica)
             cc.egui_ctx.set_visuals(egui::Visuals::light());
 
             Box::new(Ruggine::new(cc, handle)) as Box<dyn eframe::App>

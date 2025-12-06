@@ -13,25 +13,14 @@ use uuid::Uuid;
 pub type ClientId = Uuid;
 pub type GroupId = Uuid;
 
-/* pub struct CustomGroupMessage {
-    pub sender: String,
-    pub content: String,
-    pub receiver: Uuid,
-    pub timestamp: chrono::DateTime<chrono::Local>,
-} */
 
 pub struct ClientHandle {
-    pub id: Uuid, //SENDER ID
+    pub id: Uuid, 
     pub sender: mpsc::UnboundedSender<C2S>,
     pub all_clients: Arc<Mutex<HashSet<String>>>,
 }
 
-/* #[derive(Debug, Clone)]
-pub struct Group {
-    pub id: Uuid,
-    pub name: String,
-    pub members: HashSet<String>,
-} */
+
 
 pub struct AppState {
     // AUTENTICAZIONE
@@ -46,7 +35,6 @@ pub struct AppState {
     //GESTIONE GRUPPI
     pub groups: HashMap<Uuid, protocol::GroupOut>, // ID gruppo / nome gruppo
     //MESSAGGI
-    //pub messages: Vec<CustomMessage>,
     pub messages: HashMap<String, Vec<protocol::MessageOut>>,
     pub group_messages: HashMap<Uuid, Vec<protocol::MessageOut>>,
     //GESTIONE UI
@@ -101,7 +89,6 @@ impl AppState {
 
     pub fn add_messages(&mut self, to: String, msgs: Vec<protocol::MessageOut>) {
         for msg in msgs {
-            // inserisce o crea il vec per la chiave msg.to e ci fa push del messaggio
             self.messages
                 .entry(to.clone())
                 .or_insert_with(Vec::new)
@@ -116,6 +103,7 @@ impl AppState {
             .or_insert_with(Vec::new)
             .push(msg);
     }
+    
     // per gruppo specifico
     pub fn get_user_color_in_group(&mut self, group_id: GroupId, username: &str) -> Color32 {
         let group_colors = self
@@ -135,17 +123,17 @@ impl AppState {
         color
     }
 
-    // Genera un colore deterministico basato sull'indice
+    // Genera un colore basato sull'indice
     fn generate_color_by_index(index: usize) -> egui::Color32 {
-        // Distribuisci i colori uniformemente sul cerchio cromatico
-        let hue = (index as f32 * 137.5) % 360.0; // Golden angle per distribuzione uniforme
+
+        let hue = (index as f32 * 137.5) % 360.0;
         let saturation = 0.45;
         let lightness = 0.65;
 
         Self::hsl_to_rgb(hue, saturation, lightness)
     }
 
-    // Converti HSL a RGB per colori più piacevoli
+    // Conversione HSL a RGB
     fn hsl_to_rgb(h: f32, s: f32, l: f32) -> Color32 {
         let c = (1.0 - (2.0 * l - 1.0).abs()) * s;
         let x = c * (1.0 - ((h / 60.0) % 2.0 - 1.0).abs());
@@ -205,7 +193,6 @@ pub async fn connect(
         match read.next().await {
             Some(Ok(Message::Text(txt))) => {
                 if let Ok(S2C::Welcome { id }) = serde_json::from_str(&txt) {
-                    //println!("Connesso come {id}");
                     break id;
                 } else {
                     println!("<- {txt}");
@@ -229,7 +216,6 @@ pub async fn connect(
                             text,
                             timestamp,
                         }) => {
-                           // println!("[DM da {from}]: {text}");
                             let mut app_unlocked = app_state.lock().unwrap();
                             // Estrai l'username dall'auth_state
                             let receiver_username = match &app_unlocked.auth_state {
@@ -237,7 +223,7 @@ pub async fn connect(
                                 _ => {
                                     // Se non autenticato, non dovrebbe ricevere messaggi, ma gestiamo il caso
                                     eprintln!("Ricevuto messaggio ma utente non autenticato");
-                                    return; // o continua, a seconda della logica
+                                    return; 
                                 }
                             };
                             app_unlocked.add_message(
@@ -280,7 +266,7 @@ pub async fn connect(
                             if let Some(group_data) = app.groups.get_mut(&group) {
                                 group_data.members.remove(&user);
 
-                                // Opzionale: Se il gruppo è vuoto, rimuovilo completamente
+                                // Se il gruppo è vuoto, rimuovilo completamente
                                 if group_data.members.is_empty() {
                                     app.groups.remove(&group);
 
@@ -296,7 +282,6 @@ pub async fn connect(
                         Ok(S2C::Err { text }) => eprintln!("[ERR] {text}"),
                         Ok(S2C::Welcome { .. }) => { /* già gestito */ }
                         Ok(S2C::UpdateLstClient { list }) => {
-                            //println!("Ecco la lista:{:?}", list);
                             let mut clients = client_list_for_read.lock().unwrap();
                             *clients = list;
                             //println!("Lista aggiornata: {:?}", clients);
@@ -323,7 +308,7 @@ pub async fn connect(
                         Ok(S2C::LoginSuccess { user_id, username }) => {
                             let mut app = app_state.lock().unwrap();
                             app.auth_state = AuthState::Authenticated { user_id, username };
-                            app.password_input.clear(); // Pulisci la password per sicurezza
+                            app.password_input.clear(); 
                             repaint_needed = true;
                         }
                         Ok(S2C::LoginFailed { reason }) => {
@@ -340,7 +325,6 @@ pub async fn connect(
                         }
                         Ok(S2C::SendGroupMessages { group, messages }) => {
                             let mut app = app_state.lock().unwrap();
-                            // Inserisci direttamente i MessageOut nella HashMap
                             app.group_messages.insert(group, messages);
                             repaint_needed = true;
                         }
