@@ -9,7 +9,7 @@ Questo documento presenta il **Progetto 2.1 – Ruggine**, un'applicazione di ch
 
 ### Partecipanti al gruppo
 - **Simone Columbaro – s343584**  
-- **Alex Drapant – s...**  
+- **Alex Drapant – s349529**  
 - **Lorenzo Brasolin – s349526**  
 - **Elia Francesco Vigè – s339126**  
 
@@ -33,7 +33,7 @@ Il sistema è stato progettato per soddisfare i seguenti requisiti
 - Gestione di conversazioni singole (Direct Message) e di gruppo.
 - Comunicazione in tempo reale tramite protocollo WebSocket.
 - Peristenza dello storico messaggi garantita da un database relazionale.
-- Compatibilità cross-platform (testato su Windows10/11 e macOS 12+)
+- Compatibilità cross-platform (testato su Windows10/11 e MacOS 12+)
 - Monitoraggio attivo delle risorse (CPU/RAM) con logging periodico
 
 ### 1.2 Requisiti tecnici 
@@ -148,12 +148,12 @@ L'interfaccia è divisa in tre pannelli:
     - Pulsante per la creazione di nuovi gruppi
 2. Pannello centrale:
     - Header con informazioni sulla chat (nome utente/gruppo, lista membri)
-    - area messaggi con scroll
-    - campo di input per nuovi messaggi
+    - Area messaggi con scroll
+    - Campo di input per nuovi messaggi
 3. Modale per creazione gruppo:
-    - selezione multipla degli utenti da invitare
-    - campo per il nome del gruppo
-    - conferma/annullamento creazione gruppo
+    - Selezione multipla degli utenti da invitare
+    - Campo per il nome del gruppo
+    - Conferma/annullamento creazione gruppo
 
 #### 3.1.5 Gestione messaggi
 
@@ -279,6 +279,6 @@ riducendo drasticamente la dimensione.
 
 | Componente | Windows (.exe) | macOS (Binary) |
 | :--- | :---: | :---: |
-| **Client** (GUI) | TODO | ~6,2 MB |
-| **Server** (CLI) | TODO | ~4,7 MB |
+| **Client** (GUI) | ~5.7 MB | ~6,2 MB |
+| **Server** (CLI) | ~4.2 MB | ~4,7 MB |
 
