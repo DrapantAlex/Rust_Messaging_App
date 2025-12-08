@@ -25,7 +25,7 @@ La documentazione prodotta è articolata in più sezioni, ciascuna finalizzata a
 ## 1. Introduzione
 L'applicazione consente di creare gruppi di utenti per la condivisione di messaggi. 
 L'accesso alla chat è effettuato all'avvio del programma, tramite una richiesta di login al server: è necessario fornire **username** e **password** di un account già presente nel database (pre-popolato). L'ingresso nei gruppi, invece, avviene esclusivamente tramite invito.
-L'applicazione è progettata per funzionare sui principali sistemi operativi, Windows, MacOS e Linux.
+L'applicazione è progettata per funzionare sui principali sistemi operativi, Windows, macOS e Linux.
 Nella parte finale di questo documento sono riportate le prestazioni del sistema, incluse le misurazioni del tempo di CPU e della dimensione dell’eseguibile. Inoltre, il sistema genera file di log contenenti i dettagli sull’utilizzo della CPU, registrati ogni 2 minuti.
 
 ### 1.1 Obiettivi del progetto 
@@ -33,14 +33,14 @@ Il sistema è stato progettato per soddisfare i seguenti requisiti
 - Gestione di conversazioni singole (Direct Message) e di gruppo.
 - Comunicazione in tempo reale tramite protocollo WebSocket.
 - Peristenza dello storico messaggi garantita da un database relazionale.
-- Compatibilità cross-platform (testato su Windows10/11 e MacOS 12+)
+- Compatibilità cross-platform (testato su Windows10/11 e macOS 12+)
 - Monitoraggio attivo delle risorse (CPU/RAM) con logging periodico
 
 ### 1.2 Requisiti tecnici 
 
 **Sistema operativo** 
 - Windows 10 o successivo.
-- MacOS 12 o successivo.
+- macOS 12 o successivo.
 
 **Connessione di rete**  
 - Rete Wi-Fi generica.   
@@ -243,7 +243,7 @@ Sono definite due enum principali nel crate condiviso `protocol`:
 
 ## 4. Analisi e valutazione 
 Sono stati effettuati test di monitorggio utilizzando il modulo `hw-monitoring`integrato. 
-**Configurazione di test** [AppleM1], Build `--release`.
+**Configurazione di test** [AppleM2], Build `--release`.
 | Stato del Client | Utilizzo CPU Medio | Utilizzo Memoria (RAM) |
 | :--- | :---: | :---: |
 | **Idle** (Background) | < 1.0% | ~60 MB |
